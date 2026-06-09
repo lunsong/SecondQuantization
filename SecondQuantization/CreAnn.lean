@@ -4,7 +4,7 @@ namespace SecondQuantization
 
 variable (α R : Type) [CommRing R]
 
-abbrev Operator := (Finset α → R) →ₗ[R] (Finset α → R)
+abbrev Operator := Module.End R (Finset α → R)
 
 namespace Fermion
 

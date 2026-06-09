@@ -124,4 +124,177 @@ theorem overlap_primitiveGTO_s_same_center (α β : ℝ) (R : ℝ³) :
       integral_gaussian]
   simp [Fintype.card_fin]
 
+/-- The overlap of an s-type primitive GTO with itself.
+A special case of `overlap_primitiveGTO_s_same_center`. -/
+theorem overlap_primitiveGTO_s_self {α : ℝ} (R : ℝ³) :
+    overlap (primitiveGTO_s α R) (primitiveGTO_s α R) =
+      (Real.sqrt (π / (2 * α))) ^ 3 := by
+  rw [overlap_primitiveGTO_s_same_center]
+  ring_nf
+
+/-- The Gaussian product theorem: the product of two s-type primitive GTOs at different centers
+can be rewritten as a single Gaussian centered at the weighted average `P = (αA + βB)/(α + β)`,
+multiplied by a factor `exp(-αβ/(α+β) · ‖A-B‖²)`. -/
+theorem gaussianProductTheorem {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) (A B : ℝ³) :
+    ∀ r : ℝ³,
+      primitiveGTO_s α A r * primitiveGTO_s β B r =
+        Real.exp (-α * β / (α + β) * ∑ i, (A i - B i) ^ 2) *
+        Real.exp (-(α + β) * ∑ i, (r i - (α * A i + β * B i) / (α + β)) ^ 2) := by
+  intro r
+  simp only [primitiveGTO_s, primitiveGTO, Pi.zero_apply, pow_zero, Finset.prod_const_one, one_mul]
+  rw [← Real.exp_add, ← Real.exp_add]
+  congr 1
+  have hterm : ∀ i : Fin 3,
+      -α * (r i - A i) ^ 2 - β * (r i - B i) ^ 2 =
+        -α * β / (α + β) * (A i - B i) ^ 2 - (α + β) * (r i - (α * A i + β * B i) / (α + β)) ^ 2 := by
+    intro i
+    field_simp
+    ring
+  have eq1 : -α * ∑ i, (r i - A i) ^ 2 - β * ∑ i, (r i - B i) ^ 2 =
+      (-α) * ∑ i, (r i - A i) ^ 2 + (-β) * ∑ i, (r i - B i) ^ 2 := by ring
+  have eq2 : (-α) * ∑ i, (r i - A i) ^ 2 + (-β) * ∑ i, (r i - B i) ^ 2 =
+      ∑ i, (-α * (r i - A i) ^ 2) + ∑ i, (-β * (r i - B i) ^ 2) := by
+    rw [Finset.mul_sum, Finset.mul_sum]
+  have eq3 : ∑ i, (-α * (r i - A i) ^ 2) + ∑ i, (-β * (r i - B i) ^ 2) =
+      ∑ i, (-α * (r i - A i) ^ 2 - β * (r i - B i) ^ 2) := by
+    rw [← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  have eq4 : ∑ i, (-α * (r i - A i) ^ 2 - β * (r i - B i) ^ 2) =
+      ∑ i, (-α * β / (α + β) * (A i - B i) ^ 2 - (α + β) * (r i - (α * A i + β * B i) / (α + β)) ^ 2) := by
+    apply Finset.sum_congr rfl
+    intro i _
+    exact hterm i
+  have eq5 : ∑ i, (-α * β / (α + β) * (A i - B i) ^ 2 - (α + β) * (r i - (α * A i + β * B i) / (α + β)) ^ 2) =
+      -α * β / (α + β) * ∑ i, (A i - B i) ^ 2 - (α + β) * ∑ i, (r i - (α * A i + β * B i) / (α + β)) ^ 2 := by
+    rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
+  --rw [eq1, eq2, eq3, eq4, eq5]
+  
+
+
+/-- The overlap of two s-type primitive GTOs at different centers:
+`S = (π/(α+β))^(3/2) · exp(-αβ/(α+β) · |A-B|²)`. -/
+theorem overlap_primitiveGTO_s_diff_center {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) (A B : ℝ³) :
+    overlap (primitiveGTO_s α A) (primitiveGTO_s β B) =
+      Real.exp (-α * β / (α + β) * ∑ i, (A i - B i) ^ 2) *
+      (Real.sqrt (π / (α + β))) ^ 3 := by
+  have hprod := gaussianProductTheorem hα hβ A B
+  change ∫ r : ℝ³, primitiveGTO_s α A r * primitiveGTO_s β B r = _
+  conv_lhs =>
+    arg 2; intro r
+    rw [hprod r]
+  rw [integral_smul]
+  have htrans :
+      (∫ r : ℝ³, Real.exp (-(α + β) * ∑ i, (r i - (α * A i + β * B i) / (α + β)) ^ 2)) =
+        ∫ r : ℝ³, Real.exp (-(α + β) * ∑ i, (r i) ^ 2) := by
+    have h := integral_sub_right_eq_self (μ := (volume : Measure ℝ³))
+      (fun r : ℝ³ => Real.exp (-(α + β) * ∑ i, (r i) ^ 2)) (fun i => (α * A i + β * B i) / (α + β))
+    simp only at h
+    rw [← h]
+    simp only [Pi.sub_apply]
+  rw [htrans]
+  have hsplit : ∀ r : ℝ³,
+      Real.exp (-(α + β) * ∑ i, (r i) ^ 2) =
+        ∏ i : Fin 3, Real.exp (-(α + β) * (r i) ^ 2) := by
+    intro r
+    rw [Finset.mul_sum, ← Real.exp_sum]
+  conv_lhs =>
+    arg 2; intro r
+    rw [hsplit r]
+  rw [integral_fintype_prod_volume_eq_pow (fun x : ℝ => Real.exp (-(α + β) * x ^ 2)),
+      integral_gaussian]
+  simp [Fintype.card_fin]
+
+/-- The overlap is linear in the left argument for contracted GTOs. -/
+theorem overlap_contractedGTO_left {ι : Type} [Fintype ι]
+    (c : ι → ℝ) (α : ι → ℝ) (R : ℝ³) (l : Fin 3 → ℕ) (ψ : ℝ³ → ℝ) :
+    overlap (contractedGTO c α R l) ψ = ∑ i : ι, c i * overlap (primitiveGTO (α i) R l) ψ := by
+  simp only [overlap, contractedGTO]
+  have h1 : ∀ r : ℝ³,
+      (∑ i : ι, c i * primitiveGTO (α i) R l r) * ψ r =
+        ∑ i : ι, c i * (primitiveGTO (α i) R l r * ψ r) := by
+    intro r
+    rw [Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  conv_lhs =>
+    arg 2; intro r
+    rw [h1 r]
+  rw [integral_finset_sum]
+  · apply Finset.sum_congr rfl
+    intro i _
+    rw [integral_smul]
+  · -- TODO: prove integrability of GTO products
+    sorry
+
+/-- The overlap is linear in the right argument for contracted GTOs. -/
+theorem overlap_contractedGTO_right {ι : Type} [Fintype ι]
+    (c : ι → ℝ) (α : ι → ℝ) (R : ℝ³) (l : Fin 3 → ℕ) (φ : ℝ³ → ℝ) :
+    overlap φ (contractedGTO c α R l) = ∑ i : ι, c i * overlap φ (primitiveGTO (α i) R l) := by
+  simp only [overlap, contractedGTO]
+  have h1 : ∀ r : ℝ³,
+      φ r * (∑ i : ι, c i * primitiveGTO (α i) R l r) =
+        ∑ i : ι, c i * (φ r * primitiveGTO (α i) R l r) := by
+    intro r
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  conv_lhs =>
+    arg 2; intro r
+    rw [h1 r]
+  rw [integral_finset_sum]
+  · apply Finset.sum_congr rfl
+    intro i _
+    rw [integral_smul]
+  · -- TODO: prove integrability of GTO products
+    sorry
+
+/-- A normalized s-type primitive GTO with exponent `α`. -/
+noncomputable def normalizedPrimitiveGTO_s (α : ℝ) (R : ℝ³) : ℝ³ → ℝ :=
+  fun r ↦ (2 * α / π) ^ (3 / 4 : ℝ) * primitiveGTO_s α R r
+
+/-- The overlap of a normalized s-type primitive GTO with itself is 1. -/
+theorem overlap_normalizedPrimitiveGTO_s_same_center {α : ℝ} (hα : 0 < α) (R : ℝ³) :
+    overlap (normalizedPrimitiveGTO_s α R) (normalizedPrimitiveGTO_s α R) = 1 := by
+  have hconst : ∀ r : ℝ³,
+      normalizedPrimitiveGTO_s α R r * normalizedPrimitiveGTO_s α R r =
+        ((2 * α / π) ^ (3 / 4 : ℝ)) ^ 2 * (primitiveGTO_s α R r * primitiveGTO_s α R r) := by
+    intro r
+    simp only [normalizedPrimitiveGTO_s]
+    ring
+  simp only [overlap]
+  conv_lhs =>
+    arg 2; intro r
+    rw [hconst r]
+  rw [integral_smul]
+  have hself : (∫ r : ℝ³, primitiveGTO_s α R r * primitiveGTO_s α R r) = (Real.sqrt (π / (2 * α))) ^ 3 := by
+    rw [← overlap]
+    exact overlap_primitiveGTO_s_self R
+  rw [hself]
+  have h3 : ((2 * α / π) ^ (3 / 4 : ℝ)) ^ 2 = (2 * α / π) ^ (3 / 2 : ℝ) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_mul]
+    norm_num
+    all_goals positivity
+  have h4 : (Real.sqrt (π / (2 * α))) ^ 3 = (π / (2 * α)) ^ (3 / 2 : ℝ) := by
+    have h5 : (Real.sqrt (π / (2 * α))) ^ 3 = ((π / (2 * α)) ^ (1 / 2 : ℝ)) ^ 3 := by
+      rw [Real.sqrt_eq_rpow]
+    rw [h5]
+    rw [← Real.rpow_natCast, ← Real.rpow_mul]
+    norm_num
+    all_goals positivity
+  rw [h3, h4]
+  have h5 : (2 * α / π : ℝ) ^ (3 / 2 : ℝ) * (π / (2 * α) : ℝ) ^ (3 / 2 : ℝ) = 1 := by
+    have h6 : (π / (2 * α) : ℝ) ^ (3 / 2 : ℝ) = (2 * α / π : ℝ) ^ (-(3 / 2 : ℝ)) := by
+      rw [show (π / (2 * α) : ℝ) = (2 * α / π : ℝ) ⁻¹ by field_simp]
+      rw [Real.inv_rpow]
+      all_goals positivity
+    rw [h6]
+    rw [← Real.rpow_add]
+    norm_num
+    all_goals positivity
+  exact h5
+
 end Fock
