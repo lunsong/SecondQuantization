@@ -4,7 +4,7 @@ import Mathlib.Analysis.Matrix.PosDef
 
 namespace Fermion
 
-variable (α R : Type) [RCLike R]
+variable (α R : Type) [inst : RCLike R]
 
 open scoped ComplexOrder
 
@@ -44,7 +44,7 @@ namespace State
 instance (priority := high) topologicalSpace : TopologicalSpace (State α R) :=
   inferInstanceAs <| TopologicalSpace (Finset α → R)
 
-instance (priority := high) uniformSpace : UniformSpace (State α R) :=
+instance (priority := low) uniformSpace : UniformSpace (State α R) :=
   inferInstanceAs <| UniformSpace (Finset α → R)
 
 instance (priority := high) addCommGroup : AddCommGroup (State α R) :=
@@ -215,9 +215,25 @@ Actual:
 
 
 -/
+set_option trace.Meta.synthInstance true in
+def cre_dag [Fintype α] [HasOverlap α R] (x : α) : Operator α R :=
+  have := (HasOverlap.instNormedAddCommGroup α R)
+  have := (HasOverlap.instInnerProductSpace α R)
+  @ContinuousLinearMap.adjoint R (State α R) (State α R) inst
+    (HasOverlap.instNormedAddCommGroup α R)
+    (HasOverlap.instNormedAddCommGroup α R)
+    (HasOverlap.instInnerProductSpace α R)
+    (HasOverlap.instInnerProductSpace α R)
+    (FiniteDimensional.complete R (State α R))
 
+/-
 open HasOverlap in
 theorem cre_adj [Fintype α] [HasOverlap α R] {x : α} :
+    @ContinuousLinearMap.adjoint R (State α R) (State = ∑ y, (overlap x y) • (ann R y) := by
+  sorry
+
+open HasOverlap in
+theorem cre_adj' [Fintype α] [HasOverlap α R] {x : α} :
     (cre R x).adjoint (𝕜 := R) (E := State α R) (F := State α R) = ∑ y, (overlap x y) • (ann R y) := by
   sorry
 
@@ -226,6 +242,7 @@ theorem exp_conj {ι : Type} [Fintype ι] [DecidableEq ι]
   (h_ad : ∀ i, A * x i - x i * A = ∑ j, K i j • x j) :
     ∀ i, NormedSpace.exp A * x i * NormedSpace.exp (-A) = ∑ j, (NormedSpace.exp K) i j • x j := by
   sorry
+  -/
 
 end Fermion
 
