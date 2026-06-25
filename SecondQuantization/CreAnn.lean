@@ -8,7 +8,7 @@ variable (α R : Type) [RCLike R]
 
 open scoped ComplexOrder
 
-abbrev Operator := (Finset α → R) →ₗ[R] (Finset α → R)
+def State : Type := Finset α → R
 
 class HasOverlap (α : Type) (R : outParam Type) [RCLike R] where
   overlap : Matrix α α R
@@ -31,16 +31,61 @@ theorem innerMatrix_PosDef : (innerMatrix α R).PosDef := by
 
 variable [Fintype α]
 
-noncomputable instance instNormedAddCommGroup : NormedAddCommGroup (Finset α → R) :=
+noncomputable instance instNormedAddCommGroup : NormedAddCommGroup (State α R) :=
   Matrix.toNormedAddCommGroup (innerMatrix α R) (innerMatrix_PosDef α R)
 
-noncomputable instance instSemiNormedAddCommGroup : SeminormedAddCommGroup (Finset α → R) :=
-  Matrix.toSeminormedAddCommGroup (innerMatrix α R) (innerMatrix_PosDef α R).posSemidef
-
-noncomputable instance instInnerProductSpace : InnerProductSpace R (Finset α → R) :=
+noncomputable instance instInnerProductSpace : InnerProductSpace R (State α R) :=
   Matrix.toInnerProductSpace (innerMatrix α R) (innerMatrix_PosDef α R).posSemidef
 
 end HasOverlap
+
+namespace State
+
+instance (priority := high) topologicalSpace : TopologicalSpace (State α R) :=
+  inferInstanceAs <| TopologicalSpace (Finset α → R)
+
+instance (priority := high) uniformSpace : UniformSpace (State α R) :=
+  inferInstanceAs <| UniformSpace (Finset α → R)
+
+instance (priority := high) addCommGroup : AddCommGroup (State α R) :=
+  inferInstanceAs <| AddCommGroup (Finset α → R)
+
+instance (priority := high) module : Module R (State α R) :=
+  inferInstanceAs <| Module R (Finset α → R)
+
+instance (priority := high) contAdd : ContinuousAdd (State α R) :=
+  inferInstanceAs <| ContinuousAdd (Finset α → R)
+
+instance (priority := high) contConstSMul : ContinuousConstSMul R (State α R) :=
+  inferInstanceAs <| ContinuousConstSMul R (Finset α → R)
+
+instance (priority := high) contSMul : ContinuousSMul R (State α R) :=
+  inferInstanceAs <| ContinuousSMul R (Finset α → R)
+
+instance (priority := high) t2Space : T2Space (State α R) :=
+  inferInstanceAs <| T2Space (Finset α → R)
+
+instance (priority := high) : IsUniformAddGroup (State α R) :=
+  inferInstanceAs <| IsUniformAddGroup (Finset α → R)
+
+instance (priority := high) finiteDim [Fintype α] : FiniteDimensional R (State α R) :=
+  inferInstanceAs <| FiniteDimensional R (Finset α → R)
+
+instance (priority := high) instComplete [Fintype α] : CompleteSpace (State α R) :=
+  FiniteDimensional.complete R (State α R)
+
+omit [RCLike R] in
+@[ext]
+theorem ext {φ ψ : State α R} (h : ∀ s, φ s = ψ s) : φ = ψ := funext h
+
+@[simp]
+theorem add_apply {φ ψ : State α R} {s : Finset α} : (φ + ψ) s = φ s + ψ s := rfl
+
+end State
+
+abbrev Operator := State α R →L[R] State α R
+
+#print Operator
 
 variable {α} [LinearOrder α]
 
@@ -75,23 +120,39 @@ theorem commSign_insert {α : Type} [LinearOrder α] (s : Finset α) (a b : α) 
 
 def cre (x : α) : Operator α R where
   toFun φ s := if x ∈ s then commSign s x * φ (s.erase x) else 0
-  map_smul' a φ := by ext s; simp [commSign]
+  map_smul' a φ := by ext s; simp [commSign, State]
   map_add' φ ψ := by
     ext s
-    simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, Pi.add_apply,
-      ite_mul, one_mul, neg_mul, neg_add_rev]
+    simp only [State, Pi.add_apply]
     grind
+  cont := by
+    dsimp only [State]
+    continuity
 
+@[continuity]
+theorem continuous_ite_left {c : Prop} [Decidable c] {β : Type} [TopologicalSpace β] {x : β} :
+    Continuous (ite c x) := by
+  by_cases h : c
+  · rw [show ite c x = fun _ => x by ext; simp [h]]
+    exact continuous_const
+  · rw [show ite c x = id by ext; simp [h]]
+    exact continuous_id
+  
 def ann (x : α) : Operator α R where
   toFun φ s := if x ∉ s then commSign s x * φ (insert x s) else 0
-  map_smul' a φ := by ext s; simp[commSign]
+  map_smul' a φ := by ext s; simp[commSign, State]
   map_add' φ ψ := by
     ext s
-    simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, Pi.add_apply,
-      ite_mul, one_mul, neg_mul, neg_add_rev, ite_not]
+    simp only [State, Pi.add_apply, ite_not]
     grind
-
+  cont := by
+    dsimp only [State]
+    continuity
+    
 variable {R}
+
+omit [LinearOrder α] in @[simp]
+theorem op_zero_apply (φ : State α R) (s : Finset α) : (0 : Operator α R) φ s = 0 := rfl
 
 set_option linter.flexible false in
 theorem cre_ann {x y : α} : cre R x * ann R y + ann R y * cre R x = if x = y then 1 else 0 := by
@@ -103,13 +164,14 @@ theorem cre_ann {x y : α} : cre R x * ann R y + ann R y * cre R x = if x = y th
   any_goals
     rename_i h
     rw [Finset.erase_insert_of_ne (Ne.symm h)]
-    ring
+    ring_nf
   · rename_i h h'
     rw [h', Finset.insert_erase h]
     rcases commSign_range s y with h | h <;> simp [h]
   · rename_i h1 h2 h3 h4 h5
     rw [h5, Finset.erase_insert h2]
     rcases commSign_range s y with h | h <;> simp [h]
+
 
 set_option linter.flexible false in
 theorem cre_cre {x y : α} : cre R x * cre R y + cre R y * cre R x = 0 := by
@@ -128,9 +190,35 @@ theorem ann_ann {x y : α} : ann R x * ann R y + ann R y * ann R x = 0 := by
   any_goals simp
   any_goals grind
 
+--def cre_dag (x : α) : Operator α R := ContinuousLinearMap.adjoint (𝕜 := R) (E := Finset α → R) (F := Finset α → R) (cre R x)
+
+section
+
+variable [Fintype α]
+
+#synth CompleteSpace (State α R)
+
+end
+
+/-
+Expected type:
+@ContinuousLinearMap R R Field.toSemifield.toDivisionSemiring.toSemiring Field.toSemifield.toDivisionSemiring.toSemiring
+  (RingHom.id R) (State α R) PseudoMetricSpace.toUniformSpace.toTopologicalSpace
+  NormedAddCommGroup.toENormedAddCommMonoid.toAddCommMonoid (State α R)
+  PseudoMetricSpace.toUniformSpace.toTopologicalSpace NormedAddCommGroup.toENormedAddCommMonoid.toAddCommMonoid
+  (instInnerProductSpace α R).toModule (instInnerProductSpace α R).toModule : Type
+
+Actual:
+@ContinuousLinearMap R R Field.toSemifield.toDivisionSemiring.toSemiring Field.toSemifield.toDivisionSemiring.toSemiring
+  (RingHom.id R) (State α R) (State.topologicalSpace α R) (State.addCommGroup α R).toAddCommMonoid (State α R)
+  (State.topologicalSpace α R) (State.addCommGroup α R).toAddCommMonoid (State.module α R) (State.module α R) : Type
+
+
+-/
+
 open HasOverlap in
 theorem cre_adj [Fintype α] [HasOverlap α R] {x : α} :
-    (cre R x).adjoint = ∑ y, (overlap x y) • (ann R y) := by
+    (cre R x).adjoint (𝕜 := R) (E := State α R) (F := State α R) = ∑ y, (overlap x y) • (ann R y) := by
   sorry
 
 theorem exp_conj {ι : Type} [Fintype ι] [DecidableEq ι]
