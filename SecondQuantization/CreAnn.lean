@@ -3,6 +3,7 @@ import Mathlib.LinearAlgebra.Matrix.PosDef
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Normed.Ring.Lemmas
+import Mathlib.Analysis.Normed.Lp.PiLp
 
 namespace Fermion
 
@@ -10,39 +11,9 @@ variable (α R : Type) [RCLike R]
 
 open scoped ComplexOrder
 
-abbrev Operator := (Finset α → R) →L[R] (Finset α → R)
+abbrev State := EuclideanSpace R (Finset α)
 
-class HasOverlap (α : Type) (R : outParam Type) [RCLike R] where
-  overlap : Matrix α α R
-  overlap_PosDef : overlap.PosDef
-
-namespace HasOverlap
-
-variable [HasOverlap α R] [LinearOrder α] 
-
-def innerMatrix : Matrix (Finset α) (Finset α) R :=
-  fun φ ψ =>
-    if  h : φ.card = ψ.card then
-      Matrix.det <| fun (i j : Fin φ.card) =>
-        overlap (φ.sort.get (i.cast (by simp))) (ψ.sort.get (j.cast (by simp[h])))
-    else
-      0
-
-theorem innerMatrix_PosDef : (innerMatrix α R).PosDef := by
-  sorry
-
-variable [Fintype α]
-
-noncomputable instance instNormedAddCommGroup : NormedAddCommGroup (Finset α → R) :=
-  Matrix.toNormedAddCommGroup (innerMatrix α R) (innerMatrix_PosDef α R)
-
-noncomputable instance instSemiNormedAddCommGroup : SeminormedAddCommGroup (Finset α → R) :=
-  Matrix.toSeminormedAddCommGroup (innerMatrix α R) (innerMatrix_PosDef α R).posSemidef
-
-noncomputable instance instInnerProductSpace : InnerProductSpace R (Finset α → R) :=
-  Matrix.toInnerProductSpace (innerMatrix α R) (innerMatrix_PosDef α R).posSemidef
-
-end HasOverlap
+abbrev Operator := State α R →L[R] State α R
 
 variable {α} [LinearOrder α]
 
@@ -76,12 +47,11 @@ theorem commSign_insert {α : Type} [LinearOrder α] (s : Finset α) (a b : α) 
   split_ifs <;> grind
 
 def cre (x : α) : Operator α R where
-  toFun φ s := if x ∈ s then commSign s x * φ (s.erase x) else 0
+  toFun φ := .toLp 2 fun s ↦ if x ∈ s then commSign s x * φ.ofLp (s.erase x) else 0
   map_smul' a φ := by ext s; simp [commSign]
   map_add' φ ψ := by
     ext s
-    simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, Pi.add_apply,
-      ite_mul, one_mul, neg_mul, neg_add_rev]
+    simp only [PiLp.add_apply]
     grind
 
 @[continuity]
@@ -94,18 +64,17 @@ theorem continuous_ite_left {c : Prop} [Decidable c] {β : Type} [TopologicalSpa
     exact continuous_id
 
 def ann (x : α) : Operator α R where
-  toFun φ s := if x ∉ s then commSign s x * φ (insert x s) else 0
+  toFun φ := .toLp 2 fun s ↦ if x ∉ s then commSign s x * φ (insert x s) else 0
   map_smul' a φ := by ext s; simp[commSign]
   map_add' φ ψ := by
     ext s
-    simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, Pi.add_apply,
-      ite_mul, one_mul, neg_mul, neg_add_rev, ite_not]
+    simp only [PiLp.add_apply, ite_not]
     grind
 
 variable {R}
 
 set_option linter.flexible false in
-theorem cre_ann {x y : α} : cre R x * ann R y + ann R y * cre R x = if x = y then 1 else 0 := by
+theorem cre_ann [Fintype α] {x y : α} : cre R x * ann R y + ann R y * cre R x = if x = y then 1 else 0 := by
   ext φ s
   simp [cre, ann, commSign_erase, commSign_insert]
   split_ifs
@@ -138,15 +107,6 @@ theorem ann_ann {x y : α} : ann R x * ann R y + ann R y * ann R x = 0 := by
   split_ifs
   any_goals simp
   any_goals grind
-
-#check LinearMap.adjoint
-#check ContinuousLinearMap.adjoint
-
-set_option trace.Meta.synthInstance true in
-open HasOverlap in
-theorem cre_adj [Fintype α] [HasOverlap α R] {x : α} :
-    (ContinuousLinearMap.adjoint (cre R x) : Operator α R) = ∑ y, (overlap x y) • (ann R y) := by
-  sorry
 
 theorem exp_adj [Fintype α] (A : Operator α R) {ι : Type} [Fintype ι] [DecidableEq ι]
   (x : ι → Operator α R) (K : Matrix ι ι R)
