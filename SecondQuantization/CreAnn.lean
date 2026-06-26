@@ -113,15 +113,14 @@ instance [Fintype α] : NormedAlgebra ℚ (Operator α R →L[R] Operator α R) 
 instance [Fintype α] : CompleteSpace (Operator α R →L[R] Operator α R) :=
   FiniteDimensional.complete R (Operator α R →L[R] Operator α R)
 
---def mulLeft : Operator α R →L[R] Operator α R →L[R] Operator α R := by
-
-set_option maxHeartbeats 0 in
+--set_option trace.Meta.synthInstance true
+set_option diagnostics true
 theorem exp_adj [Fintype α] (A : Operator α R) {ι : Type} [Fintype ι] [DecidableEq ι]
   (x : ι → Operator α R) (K : Matrix ι ι R)
   (h : ∀ i, A * x i - x i * A = ∑ j, K i j • x j) :
     ∀ i, NormedSpace.exp A * x i * NormedSpace.exp (-A) = ∑ j, (NormedSpace.exp K) i j • x j := by
-  let A_left := ContinuousLinearMap.mulLeftRight R (Operator α R) A 1
-  let A_right := ContinuousLinearMap.mulLeftRight R (Operator α R) 1 (-A)
+  let A_left := ContinuousLinearMap.mul R (Operator α R) A
+  let A_right := (ContinuousLinearMap.mul R (Operator α R)).flip (-A)
   have commute_A_left_A_right : Commute A_left A_right := by
     ext X φ s
     simp [A_left, A_right]
@@ -138,11 +137,10 @@ theorem exp_adj [Fintype α] (A : Operator α R) {ι : Type} [Fintype ι] [Decid
     | zero => rfl
     | succ n ih =>
       rw [pow_succ, ih, pow_succ]
-      ext X φ s
-      simp only [ContinuousLinearMap.coe_mul, Function.comp_apply, ContinuousLinearMap.mulLeftRight_apply, one_mul, A_right]
-      apply congr_fun
-      congr 1
-      change (-A * (-A) ^ n) φ = ((-A) ^ n * -A) φ
+      ext1 x
+      simp only [ContinuousLinearMap.coe_mul, Function.comp_apply, ContinuousLinearMap.flip_apply, ContinuousLinearMap.mul_apply',
+        ContinuousLinearMap.mulLeftRight_apply, one_mul, A_right]
+      rw [mul_assoc]
       congr 1
       trans (-A) ^ (n + 1)
       · rw [add_comm, pow_add, pow_one]
@@ -274,9 +272,12 @@ theorem exp_adj [Fintype α] (A : Operator α R) {ι : Type} [Fintype ι] [Decid
         · apply continuous_const
       exact NormedSpace.exp_series_hasSum_exp' K
 
-  sorry
+  intro i
+  rw [← exp_ad i, ← NormedSpace.exp_add_of_commute commute_A_left_A_right,
+      exp_A_left, exp_A_right]
+  simp [mul_one, one_mul]
 
-
+-/
 
 
 
