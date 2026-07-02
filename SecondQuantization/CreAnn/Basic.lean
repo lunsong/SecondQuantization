@@ -106,5 +106,37 @@ theorem ann_ann {x y : α} : ann R x * ann R y + ann R y * ann R x = 0 := by
   any_goals simp
   any_goals grind
 
+abbrev vacuum : Finset α → R := fun s => if s = ∅ then 1 else 0
+
+abbrev slatter : Finset α → Finset α → R := fun s s' => if s = s' then 1 else 0
+
+theorem slatter_eq_prod_cre_apply_vacuum (s : Finset α) :
+    slatter s = (s.sort.map (cre R)).prod vacuum := by
+  refine Finset.induction_on_min s ?_ ?_
+  · ext s'; simp[slatter, vacuum]; grind
+  · intro a s ha ih
+    rw [Finset.sort_insert _ (fun b hc => (ha b hc).le) (fun hc => (ha a hc).ne rfl)]
+    · ext s'
+      simp only [slatter, List.map_cons, cre, List.prod_cons, ContinuousLinearMap.coe_mul,
+        ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk, Function.comp_apply, ← ih,
+        mul_ite, mul_one, mul_zero]
+      by_cases h1 : a ∈ s'
+      · by_cases h2 : insert a s = s'
+        · have : s = s'.erase a := by
+            rw [← h2, Finset.erase_insert fun hc => (ha a hc).ne rfl]
+          have h_le_set : {b ∈ s' | b < a} = (∅ : Finset α) := by
+            simp only [← h2, Finset.filter_eq_empty_iff, Finset.mem_insert, not_lt,
+              forall_eq_or_imp, le_refl, true_and]
+            intro b hb
+            exact (ha b hb).le
+          simp [this, h1, commSign, h_le_set]
+        have : s ≠ s'.erase a := by
+          contrapose! h2
+          rw [h2, Finset.insert_erase h1]
+        simp [this, h2]
+      · simp only [h1, ↓reduceIte, ite_eq_right_iff, one_ne_zero, imp_false]
+        contrapose h1
+        simp [← h1]
+
 end Fermion
 
