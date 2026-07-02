@@ -51,6 +51,31 @@ variable [LinearOrder ι]
 noncomputable def overlapOperator : Operator ι R :=
   NormedSpace.exp <| ∑ i, ∑ j, hA.log i j • (cre R i * ann R j)
 
+theorem overlapOperator_apply_vacuum : overlapOperator hA vacuum = vacuum := by
+  change ContinuousLinearMap.apply _ _ vacuum (overlapOperator hA) = _
+  simp only [overlapOperator, NormedSpace.exp_eq_tsum R]
+  rw [ContinuousLinearMap.map_tsum]
+  conv_lhs =>
+    arg 1; intro n
+    simp only [map_smul, ContinuousLinearMap.apply_apply]
+    equals if n = 0 then vacuum else 0 =>
+      match n with
+      | 0 => simp
+      | n + 1 =>
+        simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, smul_eq_zero,
+          inv_eq_zero, Nat.cast_eq_zero]
+        right
+        sorry
+  · simp only [tsum_ite_eq]
+  use overlapOperator hA
+  exact NormedSpace.exp_series_hasSum_exp' _
+
+
+
+
+  
+
+/-
 def overlapMatrix (A : Matrix ι ι R) : Matrix (Finset ι) (Finset ι) R :=
   Matrix.of fun S S' =>
     if h : S.card = S'.card then
@@ -58,9 +83,8 @@ def overlapMatrix (A : Matrix ι ι R) : Matrix (Finset ι) (Finset ι) R :=
         A (S.sort.get (i.cast (by simp))) (S'.sort.get (j.cast (by simp_all)))
     else 0
 
-
-
 theorem overlapOperator_toMatrix : (overlapOperator hA).toMatrix' = overlapMatrix A := sorry
+-/
 
 end Overlap
 

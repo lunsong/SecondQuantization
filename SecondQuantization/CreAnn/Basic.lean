@@ -138,5 +138,11 @@ theorem slatter_eq_prod_cre_apply_vacuum (s : Finset α) :
         contrapose h1
         simp [← h1]
 
+@[simp]
+theorem ann_vacuum {a : α} : ann R a vacuum = 0 := by
+  simp only [ann, ite_not, ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk, mul_ite,
+    Finset.insert_ne_empty, ↓reduceIte, mul_zero, ite_self]
+  rfl
+
 end Fermion
 
