@@ -2,6 +2,7 @@ import SecondQuantization.CreAnn.Basic
 import Mathlib.LinearAlgebra.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.Matrix.PosDef
+import Mathlib.Data.FunLike.IsApply
 
 namespace Fermion
 
@@ -51,9 +52,11 @@ variable [LinearOrder ι]
 noncomputable def overlapOperator : Operator ι R :=
   NormedSpace.exp <| ∑ i, ∑ j, hA.log i j • (cre R i * ann R j)
 
-theorem overlapOperator_apply_vacuum : overlapOperator hA vacuum = vacuum := by
-  change ContinuousLinearMap.apply _ _ vacuum (overlapOperator hA) = _
-  simp only [overlapOperator, NormedSpace.exp_eq_tsum R]
+omit [DecidableEq ι] in
+theorem exp_apply_vacuum {X : Operator ι R} (hX : X vacuum = 0) :
+    NormedSpace.exp X vacuum = vacuum := by
+  change ContinuousLinearMap.apply _ _ _ _ = _
+  simp only [NormedSpace.exp_eq_tsum R]
   rw [ContinuousLinearMap.map_tsum]
   conv_lhs =>
     arg 1; intro n
@@ -62,20 +65,12 @@ theorem overlapOperator_apply_vacuum : overlapOperator hA vacuum = vacuum := by
       match n with
       | 0 => simp
       | n + 1 =>
-        simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, smul_eq_zero,
-          inv_eq_zero, Nat.cast_eq_zero]
-        right
-        sorry
+        simp only [pow_succ, ContinuousLinearMap.mul_apply, hX, map_zero, smul_zero,
+          Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte]
   · simp only [tsum_ite_eq]
-  use overlapOperator hA
+  use NormedSpace.exp X 
   exact NormedSpace.exp_series_hasSum_exp' _
 
-
-
-
-  
-
-/-
 def overlapMatrix (A : Matrix ι ι R) : Matrix (Finset ι) (Finset ι) R :=
   Matrix.of fun S S' =>
     if h : S.card = S'.card then
@@ -83,8 +78,58 @@ def overlapMatrix (A : Matrix ι ι R) : Matrix (Finset ι) (Finset ι) R :=
         A (S.sort.get (i.cast (by simp))) (S'.sort.get (j.cast (by simp_all)))
     else 0
 
-theorem overlapOperator_toMatrix : (overlapOperator hA).toMatrix' = overlapMatrix A := sorry
--/
+--theorem overlapOperator_toMatrix : (overlapOperator hA).toMatrix' = overlapMatrix A := sorry
+
+--def slatter {n_elec : ℕ} (wavefns : Fin n_elec → ι → R) : Finset → R :=
+--  fun s =>
+--    if s.card = n_elec then
+--      Matrix.det fun i j => 
+
+abbrev multiCre (v : ι → R) : Operator ι R := ∑ i, v i • cre R i
+
+omit [DecidableEq ι] in
+theorem ann_multiCre {v : ι → R} {i : ι} :
+    ann R i * multiCre v + multiCre v * ann R i = v i • 1 := by
+  rw [add_comm]
+  simp [multiCre, Finset.mul_sum, Finset.sum_mul, ← Finset.sum_add_distrib, ← smul_add, cre_ann]
+
+theorem ann_prod_multiCre_apply_vacuum {i : ι} {vs : List (ι → R)} :
+    (ann R i * (vs.map multiCre).prod) vacuum =
+      ∑ n : Fin vs.length, (-1) ^ n.val • (vs[n] i) • ((vs.eraseIdx n).map multiCre).prod vacuum := by
+  induction vs with
+  | nil => simp
+  | cons v vs ih =>
+    simp at ih
+    simp [Fin.sum_univ_succ]
+    conv_lhs =>
+      conv =>
+        arg 2; intro j
+        conv =>
+          arg 2
+          change (ann R i * cre R j) _
+          conv =>
+            fun; arg 1
+            equals - cre R j * ann R i + if i = j then 1 else 0 =>
+              rw [add_comm, neg_mul, ← sub_eq_add_neg, eq_sub_iff_add_eq, add_comm, cre_ann]
+              congr 1
+              exact eq_iff_iff.mpr <| Iff.intro Eq.symm Eq.symm
+          simp [ih]
+        rw [smul_add, smul_apply]
+      rw [Finset.sum_add_distrib]
+      
+
+
+
+
+
+
+
+
+
+
+
+--theorem ann_prod (As : List (Operator ι R)) (i : ι) :
+--    ann R i * As.prod vacuum
 
 end Overlap
 

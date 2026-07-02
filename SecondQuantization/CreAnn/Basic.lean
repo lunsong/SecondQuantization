@@ -108,16 +108,16 @@ theorem ann_ann {x y : α} : ann R x * ann R y + ann R y * ann R x = 0 := by
 
 abbrev vacuum : Finset α → R := fun s => if s = ∅ then 1 else 0
 
-abbrev slatter : Finset α → Finset α → R := fun s s' => if s = s' then 1 else 0
+abbrev pure : Finset α → Finset α → R := fun s s' => if s = s' then 1 else 0
 
-theorem slatter_eq_prod_cre_apply_vacuum (s : Finset α) :
-    slatter s = (s.sort.map (cre R)).prod vacuum := by
+theorem pure_eq_prod_cre_apply_vacuum (s : Finset α) :
+    pure s = (s.sort.map (cre R)).prod vacuum := by
   refine Finset.induction_on_min s ?_ ?_
-  · ext s'; simp[slatter, vacuum]; grind
+  · ext s'; simp[pure, vacuum]; grind
   · intro a s ha ih
     rw [Finset.sort_insert _ (fun b hc => (ha b hc).le) (fun hc => (ha a hc).ne rfl)]
     · ext s'
-      simp only [slatter, List.map_cons, cre, List.prod_cons, ContinuousLinearMap.coe_mul,
+      simp only [pure, List.map_cons, cre, List.prod_cons, ContinuousLinearMap.coe_mul,
         ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk, Function.comp_apply, ← ih,
         mul_ite, mul_one, mul_zero]
       by_cases h1 : a ∈ s'
