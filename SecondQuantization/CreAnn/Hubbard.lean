@@ -5,7 +5,8 @@ namespace Hubbard
 
 open Fermion
 
-variable {α R : Type} [LinearOrder α] [Fintype α] [RCLike R]
+variable {α : Type} [LinearOrder α] [Fintype α]
+  (R : Type) [RCLike R]
   (Nx Ny : ℕ) [NeZero Nx] [NeZero Ny]
 
 abbrev Index : Type := Lex (Bool × Lex (Fin Nx × Fin Ny))
@@ -20,6 +21,7 @@ def nextNearestNeighborHopping : Operator (Index Nx Ny) R :=
     cre R ⟨σ, i, j⟩ * (ann R ⟨σ, i + 1, j + 1⟩ + ann R ⟨σ, i + 1, j - 1⟩
                      + ann R ⟨σ, i - 1, j + 1⟩ + ann R ⟨σ, i - 1, j - 1⟩)
 
-
+theorem nearestNeighborHopping_hermition :
+    (nearestNeighborHopping R Nx Ny).toMatrix'.IsHermitian := sorry
 
 end Hubbard

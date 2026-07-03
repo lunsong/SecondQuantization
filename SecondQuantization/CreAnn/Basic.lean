@@ -144,5 +144,17 @@ theorem ann_vacuum {a : α} : ann R a vacuum = 0 := by
     Finset.insert_ne_empty, ↓reduceIte, mul_zero, ite_self]
   rfl
 
-end Fermion
+theorem cre_adj [Fintype α] {a : α} : (ann R a).toMatrix' = (cre R a).toMatrix'.conjTranspose := by
+  ext i j
+  simp only [LinearMap.toMatrix', Pi.single, ann, ite_not, LinearEquiv.coe_mk, LinearMap.coe_mk,
+    AddHom.coe_mk, Function.update, eq_rec_constant, Pi.zero_apply, dite_eq_ite, mul_ite, mul_one,
+    mul_zero, Matrix.of_apply, Matrix.conjTranspose, cre, RCLike.star_def, Matrix.map_apply,
+    Matrix.transpose_apply]
+  split_ifs <;> simp only [map_zero, Int.cast_eq_zero, map_intCast]
+  any_goals
+    grind
+  simp only [commSign]
+  congr 4
+  grind
 
+end Fermion
