@@ -2,6 +2,9 @@ import Mathlib.Tactic
 import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Normed.Ring.Lemmas
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
+import Mathlib.Analysis.InnerProductSpace.PiL2
+import Mathlib.Analysis.Normed.Lp.PiLp
+import Mathlib.Analysis.InnerProductSpace.Adjoint
 
 namespace Fermion
 
@@ -9,7 +12,9 @@ variable (α R : Type) [RCLike R]
 
 open scoped ComplexOrder
 
-abbrev Operator := (Finset α → R) →L[R] (Finset α → R)
+abbrev State := EuclideanSpace R (Finset α)
+
+abbrev Operator := State α R →L[R] State α R
 
 variable {α} [LinearOrder α]
 
@@ -43,11 +48,11 @@ theorem commSign_insert {α : Type} [LinearOrder α] (s : Finset α) (a b : α) 
   split_ifs <;> grind
 
 def cre (x : α) : Operator α R where
-  toFun φ s := if x ∈ s then commSign s x * φ (s.erase x) else 0
+  toFun φ := .toLp 2 fun s => if x ∈ s then commSign s x * φ.ofLp (s.erase x) else 0
   map_smul' a φ := by ext s; simp [commSign]
   map_add' φ ψ := by
     ext s
-    simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, Pi.add_apply,
+    simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, PiLp.add_apply,
       ite_mul, one_mul, neg_mul, neg_add_rev]
     grind
 
@@ -61,13 +66,32 @@ theorem continuous_ite_left {c : Prop} [Decidable c] {β : Type} [TopologicalSpa
     exact continuous_id
 
 def ann (x : α) : Operator α R where
-  toFun φ s := if x ∉ s then commSign s x * φ (insert x s) else 0
+  toFun φ := .toLp 2 fun s => if x ∉ s then commSign s x * φ.ofLp (insert x s) else 0
   map_smul' a φ := by ext s; simp[commSign]
   map_add' φ ψ := by
     ext s
-    simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, Pi.add_apply,
+    simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, PiLp.add_apply,
       ite_mul, one_mul, neg_mul, neg_add_rev, ite_not]
     grind
+
+instance : ContinuousAdd (State α R) where
+  continuous_add := by
+    simp_all only
+    apply Continuous.comp'
+    · apply PiLp.continuous_toLp
+    · simp_all only [WithLp.equiv_apply]
+      apply continuous_pi
+      intro i
+      simp_all only [Pi.add_apply]
+      apply Continuous.fun_add
+      · change Continuous ((fun x => x.ofLp i) ∘ (fun x : State α R × State α R => x.1))
+        apply Continuous.comp
+        · apply PiLp.continuous_apply 
+        · apply continuous_fst
+      · change Continuous ((fun x => x.ofLp i) ∘ (fun x : State α R × State α R => x.2))
+        apply Continuous.comp
+        · apply PiLp.continuous_apply 
+        · apply continuous_snd
 
 variable {R}
 
@@ -106,18 +130,18 @@ theorem ann_ann {x y : α} : ann R x * ann R y + ann R y * ann R x = 0 := by
   any_goals simp
   any_goals grind
 
-abbrev vacuum : Finset α → R := fun s => if s = ∅ then 1 else 0
+abbrev vacuum : State α R := .toLp 2 fun s => if s = ∅ then 1 else 0
 
-abbrev pure : Finset α → Finset α → R := fun s s' => if s = s' then 1 else 0
+abbrev slatter : Finset α → State α R := fun s => .toLp 2 fun s' => if s = s' then 1 else 0
 
-theorem pure_eq_prod_cre_apply_vacuum (s : Finset α) :
-    pure s = (s.sort.map (cre R)).prod vacuum := by
+theorem slatter_eq_prod_cre_apply_vacuum (s : Finset α) :
+    slatter s = (s.sort.map (cre R)).prod vacuum := by
   refine Finset.induction_on_min s ?_ ?_
-  · ext s'; simp[pure, vacuum]; grind
+  · ext s'; simp [vacuum]; grind
   · intro a s ha ih
     rw [Finset.sort_insert _ (fun b hc => (ha b hc).le) (fun hc => (ha a hc).ne rfl)]
     · ext s'
-      simp only [pure, List.map_cons, cre, List.prod_cons, ContinuousLinearMap.coe_mul,
+      simp only [slatter, List.map_cons, cre, List.prod_cons, ContinuousLinearMap.coe_mul,
         ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk, Function.comp_apply, ← ih,
         mul_ite, mul_one, mul_zero]
       by_cases h1 : a ∈ s'
@@ -140,9 +164,15 @@ theorem pure_eq_prod_cre_apply_vacuum (s : Finset α) :
 
 @[simp]
 theorem ann_vacuum {a : α} : ann R a vacuum = 0 := by
-  simp only [ann, ite_not, ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk, mul_ite,
-    Finset.insert_ne_empty, ↓reduceIte, mul_zero, ite_self]
+  simp only [ann, ite_not, ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk,
+    Finset.insert_ne_empty, ↓reduceIte, mul_zero, ite_self, WithLp.toLp_eq_zero]
   rfl
+
+theorem adj_ann [Fintype α] {a : α} : cre R a = (ann R a).adjoint := by
+  rw [ContinuousLinearMap.eq_adjoint_iff]
+  intro x y
+  simp [inner, cre, ann]
+  
 
 end Fermion
 
