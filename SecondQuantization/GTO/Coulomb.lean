@@ -45,10 +45,13 @@ noncomputable def boys (n : ℕ) (t : ℝ) : ℝ :=
   ∫ u in (0:ℝ)..1, u ^ (2 * n) * Real.exp (-t * u ^ 2)
 
 /-- The zeroth Boys function is `boys0`. -/
-lemma boys_eq_boys0 : boys 0 = boys0 := by sorry
+lemma boys_eq_boys0 : boys 0 = boys0 := by
+  unfold boys boys0
+  simp
 
 /-- Value at the origin: `boys n 0 = 1/(2n+1)`. -/
-lemma boys_zero_val (n : ℕ) : boys n 0 = 1 / (2 * (n : ℝ) + 1) := by sorry
+lemma boys_zero_val (n : ℕ) : boys n 0 = 1 / (2 * (n : ℝ) + 1) := by
+  simp [boys]
 
 /-- Vertical recurrence `boys (n+1) t = ((2n+1)·boys n t - exp(-t)) / (2t)` for `t ≠ 0`,
 obtained by integrating `d(u^(2n+1)·exp(-t·u²))/du` over `[0,1]`. -/
