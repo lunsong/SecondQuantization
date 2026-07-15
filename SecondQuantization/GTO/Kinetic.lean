@@ -548,6 +548,51 @@ in `fderiv_primitiveGTO`, so the derivative identity stays valid at `l i = 0`. -
 def primAngMomMinus (i : Fin 3) (l : Fin 3 → ℕ) : Fin 3 → ℕ :=
   fun j => if j = i then l j - 1 else l j
 
+/-- The Fréchet derivative of the single-coordinate power `r j ↦ (r j - R j)^n` is the scaled
+projection `(n·(r j - R j)^(n-1)) • π[j]`. -/
+lemma fderiv_coord_pow (R : ℝ³) (j : Fin 3) (n : ℕ) (r : ℝ³) :
+    fderiv ℝ (fun r : ℝ³ => (r j - R j) ^ n) r = ((n : ℝ) * (r j - R j) ^ (n - 1)) • π[j] := by
+  have hdiff : DifferentiableAt ℝ (fun r : ℝ³ => r j - R j) r :=
+    ((π[j]).hasFDerivAt (x := r)).sub_const (R j) |>.differentiableAt
+  have hf : fderiv ℝ (fun r : ℝ³ => r j - R j) r = π[j] :=
+    ((π[j]).hasFDerivAt (x := r)).sub_const (R j) |>.fderiv
+  rw [fderiv_fun_pow n hdiff, hf]
+  simp [nsmul_eq_mul]
+
+/-- Splitting a finite product at coordinate `i`: `∏ k, g k = g i * ∏ k ≠ i, g k`. -/
+lemma prod_split_single (i : Fin 3) (g : Fin 3 → ℝ) :
+    ∏ k, g k = g i * ∏ k ∈ (Finset.univ : Finset (Fin 3)).erase i, g k := by
+  nth_rewrite 1 [← Finset.insert_erase (Finset.mem_univ i)]
+  exact Finset.prod_insert (by simp [Finset.mem_erase])
+
+/-- `∏ k, f k ^ primAngMomMinus i l k = f i^(l i - 1) · ∏ k ≠ i, f k ^ l k`. -/
+lemma prod_primAngMomMinus (i : Fin 3) (l : Fin 3 → ℕ) (f : Fin 3 → ℝ) :
+    ∏ k, f k ^ primAngMomMinus i l k =
+      f i ^ (l i - 1) * ∏ k ∈ (Finset.univ : Finset (Fin 3)).erase i, f k ^ l k := by
+  nth_rewrite 1 [← Finset.insert_erase (Finset.mem_univ i)]
+  rw [Finset.prod_insert (by simp [Finset.mem_erase])]
+  have hi : primAngMomMinus i l i = l i - 1 := by simp [primAngMomMinus]
+  have hprod : ∏ k ∈ (Finset.univ : Finset (Fin 3)).erase i, f k ^ primAngMomMinus i l k =
+      ∏ k ∈ (Finset.univ : Finset (Fin 3)).erase i, f k ^ l k :=
+    Finset.prod_congr rfl (fun k hk => by
+      simp only [primAngMomMinus]
+      rw [if_neg (Finset.mem_erase.mp hk).1])
+  rw [hi, hprod]
+
+/-- `∏ k, f k ^ primAngMomPlus i l k = f i · ∏ k, f k ^ l k`. -/
+lemma prod_primAngMomPlus (i : Fin 3) (l : Fin 3 → ℕ) (f : Fin 3 → ℝ) :
+    ∏ k, f k ^ primAngMomPlus i l k = f i * ∏ k, f k ^ l k := by
+  nth_rewrite 1 [← Finset.insert_erase (Finset.mem_univ i)]
+  rw [Finset.prod_insert (by simp [Finset.mem_erase])]
+  have hi : primAngMomPlus i l i = l i + 1 := by simp [primAngMomPlus]
+  have hprod : ∏ k ∈ (Finset.univ : Finset (Fin 3)).erase i, f k ^ primAngMomPlus i l k =
+      ∏ k ∈ (Finset.univ : Finset (Fin 3)).erase i, f k ^ l k :=
+    Finset.prod_congr rfl (fun k hk => by
+      simp only [primAngMomPlus]
+      rw [if_neg (Finset.mem_erase.mp hk).1])
+  rw [hi, hprod, prod_split_single i (fun k => f k ^ l k), pow_succ]
+  ring
+
 /-- Coordinate-`i` Fréchet derivative of a primitive GTO of general angular momentum:
   `∂ᵢ primitiveGTO α R l = lᵢ · primitiveGTO α R (l - eᵢ) - 2α · primitiveGTO α R (l + eᵢ)`.
 The product rule differentiates the polynomial prefactor (lowering `lᵢ` by one, coefficient `lᵢ`)
@@ -556,7 +601,46 @@ lemma fderiv_primitiveGTO (α : ℝ) (R : ℝ³) (l : Fin 3 → ℕ) (i : Fin 3)
     fderiv ℝ (primitiveGTO α R l) r (Pi.single i 1) =
       (l i : ℝ) * primitiveGTO α R (primAngMomMinus i l) r
         - (2 * α) * primitiveGTO α R (primAngMomPlus i l) r := by
-  sorry
+  -- decompose `primitiveGTO α R l` into polynomial prefactor `P` times s-type Gaussian `G`
+  set P : ℝ³ → ℝ := fun s => ∏ j : Fin 3, (s j - R j) ^ l j with hPdef
+  set G : ℝ³ → ℝ := primitiveGTO_s α R with hGdef
+  -- Frechet derivative of the polynomial prefactor `P`, written as a sum of scaled projections
+  have hP : fderiv ℝ P r =
+      ∑ j : Fin 3, ((∏ k ∈ (Finset.univ : Finset (Fin 3)).erase j, (r k - R k) ^ l k) *
+        ((l j : ℝ) * (r j - R j) ^ (l j - 1))) • π[j] := by
+    rw [fderiv_finset_prod]
+    · refine Finset.sum_congr rfl (fun j _ => ?_)
+      rw [fderiv_coord_pow, smul_smul]
+    · intro j _; exact (((π[j]).hasFDerivAt (x := r)).sub_const (R j)).differentiableAt.pow (l j)
+  have hPi : (fderiv ℝ P r) (Pi.single i (1:ℝ)) =
+      (∏ k ∈ (Finset.univ : Finset (Fin 3)).erase i, (r k - R k) ^ l k) *
+        ((l i : ℝ) * (r i - R i) ^ (l i - 1)) := by
+    rw [hP, proj_sum_apply_single]
+  -- directional derivative of the s-type Gaussian (existing lemma)
+  have hG : (fderiv ℝ G r) (Pi.single i (1:ℝ)) = (-2 * α) * (r i - R i) * G r :=
+    deriv_coord_primitiveGTO_s α R i r
+  -- differentiability of the two factors
+  have hdP : DifferentiableAt ℝ P r := by
+    show DifferentiableAt ℝ (fun s : ℝ³ => ∏ j : Fin 3, (s j - R j) ^ l j) r
+    fun_prop
+  have hdG : DifferentiableAt ℝ G r := by
+    show DifferentiableAt ℝ (primitiveGTO_s α R) r
+    unfold primitiveGTO_s primitiveGTO
+    simp only [Pi.zero_apply, pow_zero, Finset.prod_const_one, one_mul]
+    fun_prop
+  -- `primitiveGTO α R l = P * G`, then apply the product rule
+  have hFG : primitiveGTO α R l = P * G := by
+    ext s
+    show primitiveGTO α R l s = (∏ j : Fin 3, (s j - R j) ^ l j) * primitiveGTO_s α R s
+    simp only [primitiveGTO, primitiveGTO_s, Pi.zero_apply, pow_zero, Finset.prod_const_one,
+      one_mul]
+  rw [hFG, fderiv_mul hdP hdG]
+  simp only [ContinuousLinearMap.smul_apply, ContinuousLinearMap.add_apply, smul_eq_mul]
+  rw [hPi, hG, hPdef, hGdef]
+  simp only [primitiveGTO, primitiveGTO_s, Pi.zero_apply, pow_zero, Finset.prod_const_one,
+    one_mul]
+  rw [prod_primAngMomMinus, prod_primAngMomPlus]
+  ring
 
 /-- Closed form of the kinetic-energy integral for two primitive GTOs of general angular momentum,
 obtained by expanding each coordinate derivative via `fderiv_primitiveGTO` and pulling the four
