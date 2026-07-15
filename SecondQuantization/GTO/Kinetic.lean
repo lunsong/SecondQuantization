@@ -642,6 +642,104 @@ lemma fderiv_primitiveGTO (α : ℝ) (R : ℝ³) (l : Fin 3 → ℕ) (i : Fin 3)
   rw [prod_primAngMomMinus, prod_primAngMomPlus]
   ring
 
+/-! ## Integrability of products of primitive GTOs -/
+
+/-- A polynomial `(y + A)^n · (y + B)^p` times a Gaussian `exp(-γ·y²)` is integrable on `ℝ` for
+`γ > 0`: expand the polynomial via the binomial theorem into a finite sum of monomials
+`y^k · exp(-γ·y²)`, each integrable by `integrable_rpow_mul_exp_neg_mul_sq`. -/
+lemma integrable_poly_exp (γ : ℝ) (hγ : 0 < γ) (A B : ℝ) (n p : ℕ) :
+    Integrable (fun y : ℝ => (y + A) ^ n * (y + B) ^ p * Real.exp (-γ * y ^ 2)) volume := by
+  have hint (k : ℕ) : Integrable (fun y : ℝ => y ^ k * Real.exp (-γ * y ^ 2)) volume := by
+    have hk' : (0 : ℝ) ≤ (k : ℝ) := Nat.cast_nonneg k
+    have hk : (-1 : ℝ) < (k : ℝ) := by linarith
+    have h := integrable_rpow_mul_exp_neg_mul_sq hγ hk
+    simpa [Real.rpow_natCast] using h
+  have h_poly (y : ℝ) : (y + A) ^ n * (y + B) ^ p =
+      ∑ a ∈ Finset.range (n + 1), ∑ b ∈ Finset.range (p + 1),
+        ((n.choose a : ℝ) * (p.choose b : ℝ) * A ^ (n - a) * B ^ (p - b)) * y ^ (a + b) := by
+    rw [add_pow, add_pow]
+    simp_rw [Finset.sum_mul]
+    refine Finset.sum_congr rfl (fun a _ => ?_)
+    simp_rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl (fun b _ => ?_)
+    ring
+  have h_eq : (fun y => (y + A) ^ n * (y + B) ^ p * Real.exp (-γ * y ^ 2)) =
+      (fun y => ∑ a ∈ Finset.range (n + 1), ∑ b ∈ Finset.range (p + 1),
+        ((n.choose a : ℝ) * (p.choose b : ℝ) * A ^ (n - a) * B ^ (p - b)) *
+          (y ^ (a + b) * Real.exp (-γ * y ^ 2))) := by
+    ext y
+    calc (y + A) ^ n * (y + B) ^ p * Real.exp (-γ * y ^ 2)
+        = ((y + A) ^ n * (y + B) ^ p) * Real.exp (-γ * y ^ 2) := by ring
+      _ = (∑ a ∈ Finset.range (n + 1), ∑ b ∈ Finset.range (p + 1),
+            ((n.choose a : ℝ) * (p.choose b : ℝ) * A ^ (n - a) * B ^ (p - b)) * y ^ (a + b)) *
+          Real.exp (-γ * y ^ 2) := by rw [h_poly y]
+      _ = ∑ a ∈ Finset.range (n + 1), ∑ b ∈ Finset.range (p + 1),
+            ((n.choose a : ℝ) * (p.choose b : ℝ) * A ^ (n - a) * B ^ (p - b)) *
+            (y ^ (a + b) * Real.exp (-γ * y ^ 2)) := by
+        simp [Finset.sum_mul, mul_assoc]
+  rw [h_eq]
+  refine integrable_finset_sum _ (fun a _ => ?_)
+  refine integrable_finset_sum _ (fun b _ => ?_)
+  exact (hint (a + b)).const_mul _
+
+/-- The pointwise product of two primitive GTOs is integrable on `ℝ³` for `α, β > 0`. Each axis
+factors as a polynomial times a (translated, completed-square) Gaussian, integrable by
+`integrable_poly_exp`; the 3D product is then integrable by `Integrable.fintype_prod`. -/
+lemma integrable_primitiveGTO_mul (α β : ℝ) (hα : 0 < α) (hβ : 0 < β)
+    (R₁ R₂ : ℝ³) (l m : Fin 3 → ℕ) :
+    Integrable (fun r : ℝ³ => primitiveGTO α R₁ l r * primitiveGTO β R₂ m r) volume := by
+  set γ := α + β with hγdef
+  have hγpos : 0 < γ := by linarith
+  have hγne : γ ≠ 0 := by linarith
+  set P : ℝ³ := fun i => (α * R₁ i + β * R₂ i) / γ
+  let g : Fin 3 → ℝ → ℝ := fun i x =>
+    (x - R₁ i) ^ l i * (x - R₂ i) ^ m i * Real.exp (-α * (x - R₁ i) ^ 2) *
+      Real.exp (-β * (x - R₂ i) ^ 2)
+  have hsq (x a b : ℝ) : -α * (x - a) ^ 2 + -β * (x - b) ^ 2 =
+      -(α * β) / γ * (a - b) ^ 2 + -γ * (x - (α * a + β * b) / γ) ^ 2 := by
+    field_simp [hγne]; ring
+  have hPi (i : Fin 3) : P i = (α * R₁ i + β * R₂ i) / γ := rfl
+  have hg_int (i : Fin 3) : Integrable (g i) volume := by
+    set h : ℝ → ℝ := fun y =>
+      (y + (P i - R₁ i)) ^ l i * (y + (P i - R₂ i)) ^ m i * Real.exp (-γ * y ^ 2)
+    have h_int : Integrable h volume :=
+      integrable_poly_exp γ hγpos (P i - R₁ i) (P i - R₂ i) (l i) (m i)
+    have hsqi (x : ℝ) : -α * (x - R₁ i) ^ 2 + -β * (x - R₂ i) ^ 2 =
+        -(α * β) / γ * (R₁ i - R₂ i) ^ 2 + -γ * (x - P i) ^ 2 := by
+      rw [hPi]; exact hsq x (R₁ i) (R₂ i)
+    have hgeq : g i = fun x =>
+        Real.exp (-(α * β) / γ * (R₁ i - R₂ i) ^ 2) * h (-P i + x) := by
+      ext x; dsimp [g, h]
+      have h1 : -P i + x + (P i - R₁ i) = x - R₁ i := by ring
+      have h2 : -P i + x + (P i - R₂ i) = x - R₂ i := by ring
+      have h3 : -P i + x = x - P i := by ring
+      calc (x - R₁ i) ^ l i * (x - R₂ i) ^ m i * Real.exp (-α * (x - R₁ i) ^ 2) *
+            Real.exp (-β * (x - R₂ i) ^ 2)
+          = (x - R₁ i) ^ l i * (x - R₂ i) ^ m i *
+              (Real.exp (-α * (x - R₁ i) ^ 2) * Real.exp (-β * (x - R₂ i) ^ 2)) := by ring
+        _ = (x - R₁ i) ^ l i * (x - R₂ i) ^ m i *
+              (Real.exp (-(α * β) / γ * (R₁ i - R₂ i) ^ 2) * Real.exp (-γ * (x - P i) ^ 2)) := by
+              rw [← Real.exp_add, hsqi x, Real.exp_add]
+        _ = Real.exp (-(α * β) / γ * (R₁ i - R₂ i) ^ 2) *
+              ((-P i + x + (P i - R₁ i)) ^ l i * (-P i + x + (P i - R₂ i)) ^ m i *
+                Real.exp (-γ * (-P i + x) ^ 2)) := by rw [h1, h2, h3]; ring
+    rw [hgeq]
+    exact (h_int.comp_add_left (-P i)).const_mul _
+  have h_factor (r : ℝ³) :
+      primitiveGTO α R₁ l r * primitiveGTO β R₂ m r = ∏ i : Fin 3, g i (r i) := by
+    simp only [primitiveGTO]
+    have hE1 : Real.exp (-α * ∑ i, (r i - R₁ i) ^ 2) = ∏ i, Real.exp (-α * (r i - R₁ i) ^ 2) := by
+      rw [Finset.mul_sum, ← Real.exp_sum]
+    have hE2 : Real.exp (-β * ∑ i, (r i - R₂ i) ^ 2) = ∏ i, Real.exp (-β * (r i - R₂ i) ^ 2) := by
+      rw [Finset.mul_sum, ← Real.exp_sum]
+    rw [hE1, hE2]
+    simp only [← Finset.prod_mul_distrib]
+    refine Finset.prod_congr rfl (fun i _ => ?_)
+    dsimp [g]; ring
+  rw [show (fun r => primitiveGTO α R₁ l r * primitiveGTO β R₂ m r) =
+        (fun r => ∏ i : Fin 3, g i (r i)) from funext h_factor]
+  exact Integrable.fintype_prod hg_int
+
 /-- Closed form of the kinetic-energy integral for two primitive GTOs of general angular momentum,
 obtained by expanding each coordinate derivative via `fderiv_primitiveGTO` and pulling the four
 resulting overlap-type integrals through by bilinearity. Specializing `l = m = 0` recovers
@@ -657,6 +755,57 @@ theorem kinetic_primitiveGTO (α β : ℝ) (hα : 0 < α) (hβ : 0 < β) (R₁ R
             overlap (primitiveGTO α R₁ (primAngMomPlus i l)) (primitiveGTO β R₂ (primAngMomMinus i m))
           + (4 * α * β) *
             overlap (primitiveGTO α R₁ (primAngMomPlus i l)) (primitiveGTO β R₂ (primAngMomPlus i m)) ) := by
-  sorry
+  -- coordinate derivatives of the two GTOs (product rule on prefactor and Gaussian)
+  have hφ (i : Fin 3) (r : ℝ³) : fderiv ℝ (primitiveGTO α R₁ l) r (Pi.single i 1) =
+      (l i : ℝ) * primitiveGTO α R₁ (primAngMomMinus i l) r
+        - (2 * α) * primitiveGTO α R₁ (primAngMomPlus i l) r :=
+    fderiv_primitiveGTO α R₁ l i r
+  have hψ (i : Fin 3) (r : ℝ³) : fderiv ℝ (primitiveGTO β R₂ m) r (Pi.single i 1) =
+      (m i : ℝ) * primitiveGTO β R₂ (primAngMomMinus i m) r
+        - (2 * β) * primitiveGTO β R₂ (primAngMomPlus i m) r :=
+    fderiv_primitiveGTO β R₂ m i r
+  -- index `j : Fin 4` enumerates the four terms of the expanded gradient product
+  let c : Fin 3 → Fin 4 → ℝ := fun i j =>
+    if j = 0 then (l i : ℝ) * (m i) else if j = 1 then -(2 * β) * (l i)
+    else if j = 2 then -(2 * α) * (m i) else (4 * α * β)
+  let la : Fin 3 → Fin 4 → Fin 3 → ℕ := fun i j =>
+    if j = 0 ∨ j = 1 then primAngMomMinus i l else primAngMomPlus i l
+  let ma : Fin 3 → Fin 4 → Fin 3 → ℕ := fun i j =>
+    if j = 0 ∨ j = 2 then primAngMomMinus i m else primAngMomPlus i m
+  have h_int_prod (i : Fin 3) (j : Fin 4) :
+      Integrable (fun r : ℝ³ =>
+        primitiveGTO α R₁ (la i j) r * primitiveGTO β R₂ (ma i j) r) volume :=
+    integrable_primitiveGTO_mul α β hα hβ R₁ R₂ (la i j) (ma i j)
+  -- pointwise: the i-th summand of ∇φ·∇ψ is the four-term expansion
+  have hT (i : Fin 3) (r : ℝ³) :
+      fderiv ℝ (primitiveGTO α R₁ l) r (Pi.single i 1) *
+        fderiv ℝ (primitiveGTO β R₂ m) r (Pi.single i 1) =
+        ∑ j : Fin 4, c i j * (primitiveGTO α R₁ (la i j) r * primitiveGTO β R₂ (ma i j) r) := by
+    simp_rw [hφ, hψ]
+    rw [Fin.sum_univ_four]
+    simp [c, la, ma]
+    ring
+  unfold kinetic
+  -- rewrite the integrand pointwise to the expanded four-term form
+  have hcongr : ∀ᵐ r ∂volume,
+      ∑ i, fderiv ℝ (primitiveGTO α R₁ l) r (Pi.single i 1) *
+          fderiv ℝ (primitiveGTO β R₂ m) r (Pi.single i 1) =
+        ∑ i, ∑ j, c i j * (primitiveGTO α R₁ (la i j) r * primitiveGTO β R₂ (ma i j) r) := by
+    filter_upwards with r
+    exact Finset.sum_congr rfl (fun i _ => hT i r)
+  rw [integral_congr_ae hcongr]
+  -- pull the integral through the outer sum over coordinates
+  rw [integral_finset_sum Finset.univ (fun i _ => by
+      refine integrable_finset_sum Finset.univ (fun j _ =>
+        (h_int_prod i j).const_mul (c i j)))]
+  congr 1
+  refine Finset.sum_congr rfl (fun i _ => ?_)
+  -- pull the integral through the inner four-term sum and the constant coefficients
+  rw [integral_finset_sum Finset.univ (fun j _ => (h_int_prod i j).const_mul (c i j))]
+  simp_rw [integral_const_mul]
+  simp only [overlap]
+  rw [Fin.sum_univ_four]
+  simp [c, la, ma]
+  ring
 
 end GTO
