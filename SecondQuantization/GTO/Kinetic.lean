@@ -490,7 +490,12 @@ theorem kinetic_primitiveGTO_s_diff_center (α β : ℝ) (hα : 0 < α) (hβ : 0
     Real.sq_sqrt (div_nonneg (by positivity) (by linarith [hγpos]))
   have h_sum_Δ_sq : (∑ i : Fin 3, (Δ i) ^ 2) = ∑ i : Fin 3, (R₁ i - R₂ i) ^ 2 := by simp [Δ]
   have h_overlap : overlap (primitiveGTO_s α R₁) (primitiveGTO_s β R₂) = S ^ 3 * C := by
-    rw [overlap_primitiveGTO_s_diff_center α β hγne0 R₁ R₂, ← hγ, hS, hC]
+    --rw [overlap_primitiveGTO_s_diff_center α β hγne0 R₁ R₂, ← hγ, hS, hC]
+    clear * - hγ hγpos
+    unfold primitiveGTO_s
+    rw [overlap_primitiveGTO _ _ (hγ ▸ hγpos)]
+    simp [gaussianMoment, S, C]
+    ac_nf
   have h_sum_calc : (∑ x : Fin 3, (S ^ 3 / (2 * γ) - (α * β) * (Δ x) ^ 2 * S ^ 3 / γ ^ 2)) =
       S ^ 3 * (3 / (2 * γ) - (α * β / γ ^ 2) * (∑ x : Fin 3, (Δ x) ^ 2)) := by
     have h_s1 : (∑ x : Fin 3, S ^ 3 / (2 * γ)) = 3 * (S ^ 3 / (2 * γ)) := by
