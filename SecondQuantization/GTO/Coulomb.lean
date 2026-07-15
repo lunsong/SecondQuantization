@@ -56,7 +56,47 @@ lemma boys_zero_val (n : ℕ) : boys n 0 = 1 / (2 * (n : ℝ) + 1) := by
 /-- Vertical recurrence `boys (n+1) t = ((2n+1)·boys n t - exp(-t)) / (2t)` for `t ≠ 0`,
 obtained by integrating `d(u^(2n+1)·exp(-t·u²))/du` over `[0,1]`. -/
 lemma boys_succ (n : ℕ) (t : ℝ) (ht : t ≠ 0) :
-    boys (n + 1) t = ((2 * (n : ℝ) + 1) * boys n t - Real.exp (-t)) / (2 * t) := by sorry
+    boys (n + 1) t = ((2 * (n : ℝ) + 1) * boys n t - Real.exp (-t)) / (2 * t) := by
+  have h2t_ne : (2 * t : ℝ) ≠ 0 := mul_ne_zero two_ne_zero ht
+  -- Antiderivative `F u = u^(2n+1) · exp(-t·u²)`, with derivative
+  -- `F' u = (2n+1)·u^(2n)·exp(-t·u²) - 2t·u^(2n+2)·exp(-t·u²)`.
+  set F := fun u : ℝ => u ^ (2 * n + 1) * Real.exp (-t * u ^ 2) with hF_def
+  set g := fun u : ℝ =>
+      (2 * (n : ℝ) + 1) * u ^ (2 * n) * Real.exp (-t * u ^ 2)
+        - 2 * t * u ^ (2 * n + 2) * Real.exp (-t * u ^ 2) with hg_def
+  have hF_deriv : ∀ u : ℝ, HasDerivAt F (g u) u := by
+    intro u
+    have hd_pow : HasDerivAt (fun x => x ^ (2 * n + 1)) ((2 * (n : ℝ) + 1) * u ^ (2 * n)) u := by
+      have := hasDerivAt_pow (2 * n + 1) u
+      convert this using 1 <;> push_cast <;> ring
+    have hd_inner : HasDerivAt (fun x => -t * x ^ 2) (-t * (2 * u)) u := by
+      have hd_sq : HasDerivAt (fun x => x ^ 2) (2 * u) u := by
+        have := hasDerivAt_pow 2 u
+        convert this using 1 <;> simp only [pow_one]
+      convert hd_sq.const_mul (-t) using 1 <;> ring
+    have hd_exp : HasDerivAt (fun x => Real.exp (-t * x ^ 2))
+        (Real.exp (-t * u ^ 2) * (-t * (2 * u))) u := by
+      convert hd_inner.exp using 1 <;> ring
+    have := hd_pow.mul hd_exp
+    convert this using 1 <;> push_cast <;> ring
+  have hg_cont : Continuous g := by unfold g; fun_prop
+  have hint : IntervalIntegrable g volume 0 1 := hg_cont.intervalIntegrable
+  have hF1 : F 1 = Real.exp (-t) := by simp [F]
+  have hF0 : F 0 = 0 := by simp [F]
+  -- Fundamental theorem of calculus: `(2n+1)·boys n t - 2t·boys (n+1) t = exp(-t)`.
+  have h_key : (2 * (n : ℝ) + 1) * boys n t - 2 * t * boys (n + 1) t = Real.exp (-t) := by
+    have e1 : boys n t = ∫ u in (0:ℝ)..1, u ^ (2 * n) * Real.exp (-t * u ^ 2) := rfl
+    have e2 : boys (n + 1) t = ∫ u in (0:ℝ)..1, u ^ (2 * (n + 1)) * Real.exp (-t * u ^ 2) := rfl
+    rw [e1, e2]
+    have hA : IntervalIntegrable (fun u : ℝ => (2 * (n : ℝ) + 1) * (u ^ (2 * n) * Real.exp (-t * u ^ 2)))
+        volume 0 1 := (by fun_prop : Continuous _).intervalIntegrable
+    have hB : IntervalIntegrable (fun u : ℝ => 2 * t * (u ^ (2 * (n + 1)) * Real.exp (-t * u ^ 2)))
+        volume 0 1 := (by fun_prop : Continuous _).intervalIntegrable
+    rw [← integral_const_mul, ← integral_const_mul, ← integral_sub hA hB]
+    rw [integral_eq_sub_of_hasDerivAt (fun u _ => hF_deriv u) hint, hF1, hF0]
+  -- Solve for `boys (n+1) t`.
+  field_simp
+  linarith
 
 /-- The `n`-th `t`-derivative of `boys0` is `(-1)^n · boys n`, since differentiating under the
 integral brings down a factor `(-u²)^n`. -/
@@ -1268,7 +1308,9 @@ noncomputable def eriMomentν (ν μ : Fin 3 → ℕ) (p q : ℝ) (W : ℝ³) : 
 
 /-- Base case of the Coulomb moment: the s-type (zero-moment) identity `integral_exp_neg_mul_sq_coulomb`. -/
 lemma coulombMomentν_zero (γ : ℝ) (hγ : 0 < γ) (D : ℝ³) :
-    coulombMomentν 0 γ D = (2 * π / γ) * boys0 (γ * ∑ i : Fin 3, (D i) ^ 2) := by sorry
+    coulombMomentν 0 γ D = (2 * π / γ) * boys0 (γ * ∑ i : Fin 3, (D i) ^ 2) := by
+  simp only [coulombMomentν, Pi.zero_apply, pow_zero, Finset.prod_const_one, one_mul]
+  exact integral_exp_neg_mul_sq_coulomb γ hγ D
 
 /-- McMurchie–Davidson transfer recurrence (one-electron). Raising the `i`-th Cartesian moment by
 one costs a `Dᵢ`-derivative of the lower moment (from `rᵢ·exp(-γ‖r‖²) = -(2γ)⁻¹·∂_{rᵢ}exp(-γ‖r‖²)`
