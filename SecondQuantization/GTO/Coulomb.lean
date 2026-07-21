@@ -4,6 +4,7 @@ import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 import Mathlib.MeasureTheory.Function.JacobianOneDim
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.MeasureTheory.Integral.Prod
+import Mathlib.Analysis.Calculus.ParametricIntervalIntegral
 
 /-!
 # Coulomb integrals and the Boys function
@@ -130,8 +131,80 @@ lemma boys_iteratedDeriv (n : ℕ) (t : ℝ) :
       conv =>
         arg 1; intro t; arg 1; intro u; fun
         rw [this]
-      sorry
-  · sorry
+      -- Differentiate under the (compact) interval integral: on `ball x 1` the integrand's
+      -- `t`-derivative is uniformly bounded by the integrable constant `rexp (|x| + 1)`.
+      have hmain : HasDerivAt
+          (fun t ↦ ∫ u in (0:ℝ)..1, (-1 : ℝ) ^ n * u ^ (2 * n) * rexp (-t * u ^ 2))
+          (∫ u in (0:ℝ)..1, (-1 : ℝ) ^ n * u ^ (2 * n) * rexp (-x * u ^ 2) * (-u ^ 2)) x := by
+        refine (intervalIntegral.hasDerivAt_integral_of_dominated_loc_of_deriv_le
+          (μ := volume) (a := (0:ℝ)) (b := 1)
+          (F := fun t u : ℝ => (-1 : ℝ) ^ n * u ^ (2 * n) * rexp (-t * u ^ 2))
+          (F' := fun t u : ℝ => (-1 : ℝ) ^ n * u ^ (2 * n) * rexp (-t * u ^ 2) * (-u ^ 2))
+          (x₀ := x) (s := Metric.ball x 1) (bound := fun _ : ℝ => rexp (|x| + 1))
+          (Metric.ball_mem_nhds x one_pos) ?_ ?_ ?_ ?_ ?_ ?_).2
+        · filter_upwards with t
+          exact (by fun_prop : Continuous fun u : ℝ =>
+            (-1 : ℝ) ^ n * u ^ (2 * n) * rexp (-t * u ^ 2)).aestronglyMeasurable
+        · have hcont : Continuous fun u : ℝ => (-1 : ℝ) ^ n * u ^ (2 * n) * rexp (-x * u ^ 2) := by
+            fun_prop
+          exact hcont.intervalIntegrable _ _
+        · exact (by fun_prop : Continuous fun u : ℝ =>
+            (-1 : ℝ) ^ n * u ^ (2 * n) * rexp (-x * u ^ 2) * (-u ^ 2)).aestronglyMeasurable
+        · filter_upwards with u hu t ht
+          have hu01 : 0 ≤ u ∧ u ≤ 1 := by
+            rcases Set.mem_uIoc.mp hu with h | h
+            · exact ⟨h.1.le, h.2⟩
+            · linarith
+          have ht_abs : |t| ≤ |x| + 1 := by
+            have hdist := Metric.mem_ball.mp ht
+            rw [Real.dist_eq] at hdist
+            calc |t| = |t - x + x| := by congr 1; ring
+              _ ≤ |t - x| + |x| := abs_add_le _ _
+              _ ≤ 1 + |x| := by linarith [hdist.le]
+              _ = |x| + 1 := by ring
+          have hpow : u ^ (2 * n) ≤ 1 := by
+            rw [← one_pow (2 * n)]
+            exact pow_le_pow_left₀ hu01.1 hu01.2 _
+          have hu2 : u ^ 2 ≤ 1 := by
+            rw [← one_pow 2]
+            exact pow_le_pow_left₀ hu01.1 hu01.2 _
+          have hexp : rexp (-t * u ^ 2) ≤ rexp (|x| + 1) := by
+            apply Real.exp_le_exp.mpr
+            have hneg : -t ≤ |t| := neg_le_abs t
+            calc -t * u ^ 2 ≤ |t| * u ^ 2 := mul_le_mul_of_nonneg_right hneg (sq_nonneg _)
+              _ ≤ (|x| + 1) * 1 := by
+                exact mul_le_mul ht_abs hu2 (sq_nonneg _) (by linarith [abs_nonneg x])
+              _ = |x| + 1 := mul_one _
+          have e1 : |(-1 : ℝ) ^ n| = 1 := by rw [abs_pow, abs_neg, abs_one, one_pow]
+          have e2 : |u ^ (2 * n)| = u ^ (2 * n) := abs_of_nonneg (pow_nonneg hu01.1 _)
+          have e3 : |rexp (-t * u ^ 2)| = rexp (-t * u ^ 2) := abs_of_nonneg (Real.exp_nonneg _)
+          have e4 : |(-u ^ 2)| = u ^ 2 := by rw [abs_neg, abs_of_nonneg (sq_nonneg _)]
+          rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_mul, e1, e2, e3, e4, one_mul]
+          calc u ^ (2 * n) * rexp (-t * u ^ 2) * u ^ 2
+              ≤ 1 * rexp (-t * u ^ 2) * 1 :=
+                mul_le_mul (mul_le_mul hpow le_rfl (Real.exp_nonneg _) zero_le_one) hu2
+                  (sq_nonneg _) (mul_nonneg zero_le_one (Real.exp_nonneg _))
+            _ = rexp (-t * u ^ 2) := by ring
+            _ ≤ rexp (|x| + 1) := hexp
+        · exact intervalIntegrable_const
+        · filter_upwards with u hu t ht
+          have h1 : HasDerivAt (fun s : ℝ => -s * u ^ 2) (-u ^ 2) t := by
+            have h := ((hasDerivAt_id t).neg).mul_const (u ^ 2)
+            convert h using 1
+            ring
+          have h2 := h1.exp
+          have h3 := h2.const_mul ((-1 : ℝ) ^ n * u ^ (2 * n))
+          convert h3 using 1
+          ring
+      convert hmain using 1
+      refine intervalIntegral.integral_congr fun u _ => ?_
+      rw [this (n + 1) u]
+      show (-1) ^ (n + 1) * u ^ (2 * (n + 1)) * rexp (-x * u ^ 2) =
+        (-1 : ℝ) ^ n * u ^ (2 * n) * rexp (-x * u ^ 2) * (-u ^ 2)
+      rw [pow_succ' (-1 : ℝ) n, show 2 * (n + 1) = 2 * n + 2 by ring, pow_add]
+      ring
+  · simp_rw [this]
+    simp_rw [← intervalIntegral.integral_const_mul, ← mul_assoc]
 
 
 /-! ## 1. Derivative of `u/√(γ+u²)` = `γ/(γ+u²)^(3/2)` -/
@@ -1299,6 +1372,224 @@ theorem electronRepulsion_primitiveGTO_s
       show (α₃ + α₄) + (α₁ + α₂) = (α₁ + α₂) + (α₃ + α₄) by ring]
   field_simp [hp_inner_ne, hq_inner_ne, hpq_ne]
 
+/-- The outer integral of the ERI computation: a Gaussian times a Boys function,
+  `∫ exp(-p‖r-P‖²) · boys0(q‖r-Q‖²) dr = (√π)³/(p·√(p+q)) · boys0(pq/(p+q)·‖P-Q‖²)`.
+This is exactly steps 4–6 of `electronRepulsion_primitiveGTO_s` (expand `boys0`, Fubini-swap
+against the Gaussian, evaluate the 3D Gaussian integral, then the change of variables of
+section 10), factored out for reuse in `eriMomentν_zero`. -/
+private lemma integral_gaussian_mul_boys0 (p q : ℝ) (hp : 0 < p) (hq : 0 < q) (P Q : ℝ³) :
+    (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+        boys0 (q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2)) =
+      ((Real.sqrt π) ^ 3 / (p * Real.sqrt (p + q))) *
+        boys0 (p * q / (p + q) * ∑ i : Fin 3, (P i - Q i) ^ 2) := by
+  have hp_pos : 0 < p := hp
+  have hq_pos : 0 < q := hq
+  have h01 : (0 : ℝ) ≤ 1 := by norm_num
+  have h_swap :
+      (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+        boys0 (q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2)) =
+      (∫ u in (0:ℝ)..1, (∫ r₁ : ℝ³,
+        Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2 -
+          (q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) := by
+    -- boys0 t = ∫ u in 0..1, exp(-t u²)  (definitional)
+    have h_boys0_rw : ∀ r₁ : ℝ³,
+        boys0 (q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) =
+          ∫ u in (0:ℝ)..1, Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2) := by
+      intro r₁; rfl
+    -- (1) replace boys0 by the interval integral
+    rw [show (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+          boys0 (q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2)) =
+        (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+          (∫ u in (0:ℝ)..1, Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2))) by
+      refine integral_congr_ae ?_; filter_upwards with r₁; rw [h_boys0_rw r₁]]
+    -- (2) interval integral ↔ set integral over Ioc 0 1
+    rw [show (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+          (∫ u in (0:ℝ)..1, Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2))) =
+        (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+          (∫ u in Ioc (0:ℝ) 1, Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2))) by
+      refine integral_congr_ae ?_; filter_upwards with r₁
+      rw [← intervalIntegral.integral_of_le h01]]
+    -- (3) set integral ↔ whole-space indicator; pull exp(-pΣ) inside the u-integral.
+    rw [show (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+          (∫ u in Ioc (0:ℝ) 1, Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2))) =
+        (∫ r₁ : ℝ³, ∫ u : ℝ, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+          ((Ioc (0:ℝ) 1).indicator
+            (fun u => Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2)) u)) by
+      refine integral_congr_ae ?_; filter_upwards with r₁
+      rw [← integral_indicator measurableSet_Ioc, ← integral_const_mul]]
+    -- (4) integrability of the joint function, then Fubini.
+    set F : ℝ³ × ℝ → ℝ := fun p_ => Real.exp (-p * ∑ i : Fin 3, (p_.1 i - P i) ^ 2) *
+        ((Ioc (0:ℝ) 1).indicator
+          (fun u => Real.exp (-(q * ∑ i : Fin 3, (p_.1 i - Q i) ^ 2) * u ^ 2)) p_.2) with hFdef
+    have hF_int : Integrable F (volume.prod volume) := by
+      set G : ℝ³ × ℝ → ℝ := fun p_ =>
+        Real.exp (-p * ∑ i : Fin 3, (p_.1 i - P i) ^ 2) *
+          ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) p_.2) with hGdef
+      have hF_le_G : ∀ x, ‖F x‖ ≤ G x := by
+        intro x
+        have hFn : 0 ≤ F x := by
+          simp only [F]
+          by_cases hu : x.2 ∈ Ioc (0:ℝ) 1
+          · rw [Set.indicator_of_mem hu]; positivity
+          · rw [Set.indicator_of_notMem hu]; positivity
+        rw [Real.norm_eq_abs, abs_of_nonneg hFn]
+        simp only [F, G]
+        by_cases hu : x.2 ∈ Ioc (0:ℝ) 1
+        · rw [Set.indicator_of_mem hu, Set.indicator_of_mem hu]
+          refine mul_le_mul_of_nonneg_left ?_ (Real.exp_nonneg _)
+          have h_qu_nn : 0 ≤ q * ∑ i, (x.1 i - Q i) ^ 2 := by
+            refine mul_nonneg hq_pos.le ?_
+            exact Finset.sum_nonneg (fun _ _ => sq_nonneg _)
+          have h_prod_nn : 0 ≤ (q * ∑ i, (x.1 i - Q i) ^ 2) * x.2 ^ 2 :=
+            mul_nonneg h_qu_nn (sq_nonneg _)
+          have h_le1 : Real.exp (-((q * ∑ i, (x.1 i - Q i) ^ 2)) * x.2 ^ 2) ≤ 1 := by
+            exact Real.exp_le_one_iff.mpr
+              (mul_nonpos_of_nonpos_of_nonneg (by linarith) (sq_nonneg _))
+          linarith
+        · rw [Set.indicator_of_notMem hu, Set.indicator_of_notMem hu]
+      have hG_int : Integrable G (volume.prod volume) := by
+        have hG_eq : G = fun p_ =>
+            (fun r : ℝ³ => Real.exp (-p * ∑ i : Fin 3, (r i - P i) ^ 2)) p_.1 *
+            ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) p_.2) := by rfl
+        rw [hG_eq]
+        have h_int_r : Integrable (fun r : ℝ³ => Real.exp (-p * ∑ i : Fin 3, (r i - P i) ^ 2))
+            volume := by
+          have h_each : Integrable (fun x : ℝ => Real.exp (-p * x ^ 2)) volume :=
+            integrable_exp_neg_mul_sq hp_pos
+          have h_prod_centered : Integrable
+              (fun r : ℝ³ => ∏ i, Real.exp (-p * (r i - P i) ^ 2)) volume := by
+            have h_base : Integrable (fun r : ℝ³ => ∏ i, Real.exp (-p * (r i) ^ 2)) volume :=
+              Integrable.fintype_prod (μ := fun _ => volume) (fun _ => h_each)
+            have h_eq : (fun r : ℝ³ => ∏ i, Real.exp (-p * (r i - P i) ^ 2)) =
+                fun r : ℝ³ => ∏ i, Real.exp (-p * ((r - P) i) ^ 2) := by
+              funext r; simp only [Pi.sub_apply]
+            rw [h_eq]; exact h_base.comp_sub_right P
+          convert h_prod_centered using 1
+          funext r; rw [Finset.mul_sum, ← Real.exp_sum]
+        have h_int_u : Integrable ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ))) volume := by
+          have h_finite : volume (Ioc (0:ℝ) 1) < ⊤ := by
+            rw [Real.volume_Ioc]; simp
+          clear * -
+          rw [integrable_indicator_iff] <;> simp
+        exact h_int_r.mul_prod h_int_u
+      refine hG_int.mono' ?_ ?_
+      · have hF_meas : Measurable F := by
+          refine Measurable.mul ?_ ?_
+          · fun_prop
+          · refine Measurable.indicator ?_ (measurable_snd measurableSet_Ioc)
+            fun_prop
+        exact hF_meas.aestronglyMeasurable
+      · exact Filter.Eventually.of_forall hF_le_G
+    have hF_eq : (Function.uncurry fun (r₁ : ℝ³) (u : ℝ) =>
+        Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+          ((Ioc (0:ℝ) 1).indicator
+            (fun u => Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2)) u)) = F := by
+      ext ⟨r₁, u⟩; rfl
+    rw [show (∫ r₁ : ℝ³, ∫ u : ℝ, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+          ((Ioc (0:ℝ) 1).indicator
+            (fun u => Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2)) u)) =
+        (∫ r₁ : ℝ³, ∫ u : ℝ, F (r₁, u)) by rfl, integral_integral_swap hF_int]
+    -- (5) split off the indicator; combine the two exponentials.
+    rw [show (∫ u : ℝ, ∫ r₁ : ℝ³, F (r₁, u)) =
+        (∫ u : ℝ, ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+          (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+            Real.exp (-(q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) by
+      refine integral_congr_ae ?_; filter_upwards with u
+      have h_ind (r₁ : ℝ³) : ((Ioc (0:ℝ) 1).indicator
+            (fun u => Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2)) u) =
+          ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+            Real.exp (-(q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) := by
+        by_cases hu : u ∈ Ioc (0:ℝ) 1
+        · rw [Set.indicator_of_mem hu, Set.indicator_of_mem hu, one_mul]; congr 1; ring
+        · rw [Set.indicator_of_notMem hu, Set.indicator_of_notMem hu]; ring
+      calc (∫ r₁ : ℝ³, F (r₁, u))
+          = (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+              ((Ioc (0:ℝ) 1).indicator
+                (fun u => Real.exp (-(q * ∑ i : Fin 3, (r₁ i - Q i) ^ 2) * u ^ 2)) u)) := rfl
+        _ = (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+              (((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+                Real.exp (-(q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) := by
+          refine integral_congr_ae ?_; filter_upwards with r₁; rw [h_ind r₁]
+        _ = ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+              (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+                Real.exp (-(q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2)) := by
+          rw [show (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+                (((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+                  Real.exp (-(q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) =
+              (∫ r₁ : ℝ³, ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+                (Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+                  Real.exp (-(q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) by
+              refine integral_congr_ae ?_; filter_upwards with r₁; ring,
+            integral_const_mul]]
+    -- (6) combine the two exps into one.
+    rw [show (∫ u : ℝ, ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+          (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2) *
+            Real.exp (-(q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) =
+        (∫ u : ℝ, ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+          (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2 -
+            (q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) by
+      refine integral_congr_ae ?_; filter_upwards with u
+      refine congr_arg _ ?_
+      refine integral_congr_ae ?_; filter_upwards with r₁
+      rw [← Real.exp_add]; ring_nf]
+    -- (7) collapse the indicator back to a set integral over Ioc 0 1, then to an interval integral.
+    rw [show (∫ u : ℝ, ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+          (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2 -
+            (q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) =
+        (∫ u in Ioc (0:ℝ) 1, (∫ r₁ : ℝ³,
+          Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2 - (q * u ^ 2) * ∑ i : Fin 3,
+            (r₁ i - Q i) ^ 2))) by
+      rw [show (∫ u : ℝ, ((Ioc (0:ℝ) 1).indicator (fun _ => (1:ℝ)) u) *
+            (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2 -
+              (q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) =
+          (∫ u : ℝ, (Ioc (0:ℝ) 1).indicator
+            (fun u => ∫ r₁ : ℝ³,
+              Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2 - (q * u ^ 2) * ∑ i : Fin 3,
+                (r₁ i - Q i) ^ 2)) u) by
+        refine integral_congr_ae ?_; filter_upwards with u
+        by_cases hu : u ∈ Ioc (0:ℝ) 1 <;> simp [Set.indicator, hu],
+        ← integral_indicator measurableSet_Ioc]]
+    rw [intervalIntegral.integral_of_le h01]
+  rw [h_swap]
+  -- Step 5: shift r₁ by P, apply helper with γ=p, c=q*u², A=Q-P.
+  have h_c_nn (u : ℝ) : 0 ≤ q * u ^ 2 := by
+    refine mul_nonneg hq_pos.le ?_; exact sq_nonneg _
+  rw [show (∫ u in (0:ℝ)..1, (∫ r₁ : ℝ³,
+        Real.exp (-p * ∑ i : Fin 3, (r₁ i - P i) ^ 2 -
+          (q * u ^ 2) * ∑ i : Fin 3, (r₁ i - Q i) ^ 2))) =
+      (∫ u in (0:ℝ)..1, (∫ r₁ : ℝ³,
+        Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2 -
+          (q * u ^ 2) * ∑ i : Fin 3, (r₁ i - (Q - P) i) ^ 2))) by
+    refine intervalIntegral.integral_congr (fun u _ => ?_)
+    have h_trans := integral_sub_right_eq_self (μ := (volume : Measure ℝ³))
+      (fun r₁ : ℝ³ => Real.exp (-p * ∑ i, (r₁ i) ^ 2 -
+        (q * u ^ 2) * ∑ i, (r₁ i - (Q - P) i) ^ 2)) P
+    rw [← h_trans]
+    refine integral_congr_ae ?_
+    filter_upwards with r₁
+    simp [Pi.sub_apply]]
+  -- Apply the helper: γ=p, c=q*u², A=Q-P.
+  have h_inner (u : ℝ) : (∫ r₁ : ℝ³,
+      Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2 - (q * u ^ 2) * ∑ i, (r₁ i - (Q - P) i) ^ 2)) =
+    (Real.sqrt (π / (p + q * u ^ 2))) ^ 3 *
+      Real.exp (-(p * (q * u ^ 2)) / (p + q * u ^ 2) * ∑ i : Fin 3, ((Q - P) i) ^ 2) := by
+    rw [integral_exp_combined_3d_nonneg p (q * u ^ 2) hp_pos (h_c_nn u) (Q - P)]
+  simp_rw [h_inner]
+  -- Step 6: outer u integral via integral_Icc_gaussian_to_boys0.
+  rw [show (∫ u in (0:ℝ)..1, (Real.sqrt (π / (p + q * u ^ 2))) ^ 3 *
+        Real.exp (-(p * (q * u ^ 2)) / (p + q * u ^ 2) * ∑ i : Fin 3, ((Q - P) i) ^ 2)) =
+      (∫ u in (0:ℝ)..1, (Real.sqrt (π / (p + q * u ^ 2))) ^ 3 *
+        Real.exp (-(q * p * u ^ 2) / (p + q * u ^ 2) * ∑ i : Fin 3, ((Q - P) i) ^ 2)) by
+    refine intervalIntegral.integral_congr (fun u _ => ?_)
+    refine congr_arg (fun t => (Real.sqrt (π / (p + q * u ^ 2))) ^ 3 * Real.exp t) ?_
+    field_simp
+    try ring,
+    integral_Icc_gaussian_to_boys0 q p (∑ i : Fin 3, ((Q - P) i) ^ 2) hq_pos hp_pos]
+  -- Reconcile with the target: q+p = p+q, qp = pq, ‖Q-P‖² = ‖P-Q‖².
+  have h_SPQ' : ∑ i : Fin 3, ((Q - P) i) ^ 2 = ∑ i : Fin 3, (P i - Q i) ^ 2 := by
+    refine Finset.sum_congr rfl (fun i _ => ?_); simp [Pi.sub_apply]; ring
+  rw [h_SPQ', add_comm q p, mul_comm q p]
+
 /-! ## 12. Higher angular momentum: Coulomb moment auxiliaries and the Boys reduction
 
 The s-type results above express the Coulomb integrals in terms of `boys0`. For general angular
@@ -1337,6 +1628,378 @@ noncomputable def eriMomentν (ν μ : Fin 3 → ℕ) (p q : ℝ) (W : ℝ³) : 
       Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) * Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) *
       coulomb r₁ (r₂ - W)
 
+/-! ### Integrability infrastructure for the moment recurrences -/
+
+/-- 1D polynomial-Gaussian integrability: `|x|^k · exp(-γ·x²)` is integrable for `0 < γ`
+(from `integrable_rpow_mul_exp_neg_mul_sq` on `Ioi 0` and negation invariance). -/
+private lemma integrable_abs_pow_mul_exp_1d (k : ℕ) (γ : ℝ) (hγ : 0 < γ) :
+    Integrable (fun x : ℝ => |x| ^ k * Real.exp (-γ * x ^ 2)) volume := by
+  set f : ℝ → ℝ := fun x => |x| ^ k * Real.exp (-γ * x ^ 2) with hf
+  have hIoi : IntegrableOn f (Ioi (0:ℝ)) volume := by
+    have h := (@integrable_rpow_mul_exp_neg_mul_sq γ hγ (k : ℝ)
+      (by have hk : (0:ℝ) ≤ k := Nat.cast_nonneg k; linarith)).integrableOn (s := Ioi (0:ℝ))
+    refine h.congr ?_
+    filter_upwards [ae_restrict_mem measurableSet_Ioi] with x hx
+    rw [mem_Ioi] at hx
+    simp only [hf, abs_of_pos hx, Real.rpow_natCast]
+  have hIio : IntegrableOn f (Iio (0:ℝ)) volume := by
+    have hneg := ((Measure.measurePreserving_neg volume).integrableOn_comp_preimage
+      (Homeomorph.neg ℝ).measurableEmbedding).2 hIoi
+    rw [show (fun x : ℝ => -x) ⁻¹' (Ioi (0:ℝ)) = Iio (0:ℝ) from by ext x; simp] at hneg
+    have hev : ((fun x : ℝ => |x| ^ k * Real.exp (-γ * x ^ 2)) ∘ (fun x => -x)) = f := by
+      funext x; simp [hf, abs_neg]
+    rw [hev] at hneg
+    exact hneg
+  have hIic : IntegrableOn f (Iic (0:ℝ)) volume := by
+    rw [← Iio_union_right]
+    exact hIio.union (integrableOn_singleton (by finiteness) (by simp))
+  have hIci : IntegrableOn f (Ici (0:ℝ)) volume :=
+    (integrableOn_Ici_iff_integrableOn_Ioi (by finiteness)).mpr hIoi
+  rw [← integrableOn_univ, ← Iic_union_Ici (a := (0:ℝ))]
+  exact hIic.union hIci
+
+/-- Polynomial-Gaussian integrability on `ℝ³`: `∏ᵢ |rᵢ|^νᵢ · exp(-γ‖r‖²)` is integrable
+for `0 < γ` (a product of 1D integrable functions). -/
+private lemma integrable_poly_abs_mul_exp_3d (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) :
+    Integrable (fun r : ℝ³ => (∏ i : Fin 3, |r i| ^ ν i) *
+      Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) volume := by
+  have h_eq : (fun r : ℝ³ => (∏ i : Fin 3, |r i| ^ ν i) *
+      Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) =
+      fun r : ℝ³ => ∏ i : Fin 3, (|r i| ^ ν i * Real.exp (-γ * (r i) ^ 2)) := by
+    funext r
+    rw [show -γ * ∑ i : Fin 3, (r i) ^ 2 = ∑ i : Fin 3, -γ * (r i) ^ 2 by simp [Finset.mul_sum],
+      Real.exp_sum, ← Finset.prod_mul_distrib]
+  rw [h_eq]
+  exact MeasureTheory.Integrable.fintype_prod (μ := fun _ => volume)
+    (fun i => integrable_abs_pow_mul_exp_1d (ν i) γ hγ)
+
+/-- Joint integrability of the polynomial–Gaussian–Coulomb integrand on `ℝ³ × Ioi 0`:
+  `(r, t) ↦ ∏ᵢ|rᵢ|^νᵢ · exp(-γ‖r‖²) · 1_{t>0}·exp(-‖r-D‖²t²)`
+is integrable for the product measure. This is the Tonelli prerequisite for the Fubini swaps
+of the moment recurrences. The inner `r`-integral is bounded by splitting `ℝ³` into the unit
+box around `D` (where the `t`-Gaussian localizes, contributing `min (volume B) (π/t²)^{3/2}`)
+and its complement (where `exp(-t²‖r-D‖²) ≤ exp(-t²)`). -/
+private lemma integrable_prod_poly_gaussian_coulomb (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) (D : ℝ³) :
+    Integrable (Function.uncurry (fun (r : ℝ³) (t : ℝ) =>
+      (∏ i : Fin 3, |r i| ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+        ((Ioi (0 : ℝ)).indicator
+          (fun t' : ℝ => Real.exp (-(∑ i, (r i - D i) ^ 2) * t' ^ 2)) t)))
+      (volume.prod volume) := by
+  set PE : ℝ³ → ℝ := fun r => (∏ i : Fin 3, |r i| ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) with hPE
+  set F : ℝ³ × ℝ → ℝ := fun p => PE p.1 * ((Ioi (0:ℝ)).indicator
+      (fun t' : ℝ => Real.exp (-(∑ i, (p.1 i - D i) ^ 2) * t' ^ 2)) p.2) with hF
+  change Integrable F (volume.prod volume)
+  have hPE_nn : ∀ r : ℝ³, 0 ≤ PE r := by
+    intro r
+    refine mul_nonneg ?_ (Real.exp_nonneg _)
+    exact Finset.prod_nonneg (fun i _ => pow_nonneg (abs_nonneg _) _)
+  have hPE_int : Integrable PE volume := integrable_poly_abs_mul_exp_3d ν γ hγ
+  -- the box around D used for the inner split
+  set B : Set ℝ³ := Set.pi Set.univ (fun i => Metric.ball (D i) 1) with hB
+  have hB_meas : MeasurableSet B := by
+    rw [hB]
+    exact MeasurableSet.univ_pi (fun i => measurableSet_ball)
+  have hB_vol : volume B = 8 := by
+    rw [hB, Measure.pi_pi]
+    simp [Real.volume_ball]
+  -- joint measurability via a single indicator
+  have hF_eq : F = ({p : ℝ³ × ℝ | p.2 ∈ Ioi (0 : ℝ)}).indicator
+      (fun p => PE p.1 * Real.exp (-(∑ i, (p.1 i - D i) ^ 2) * p.2 ^ 2)) := by
+    funext p
+    simp only [hF, Set.indicator_apply, mem_setOf_eq, mem_Ioi]
+    split_ifs <;> simp
+  have hF_meas : Measurable F := by
+    rw [hF_eq]
+    refine Measurable.indicator ?_ (measurable_snd measurableSet_Ioi)
+    have h1 : Measurable fun p : ℝ³ × ℝ => ∏ i : Fin 3, |p.1 i| ^ ν i := by fun_prop
+    have h2 : Measurable fun p : ℝ³ × ℝ =>
+        Real.exp (-(∑ i, (p.1 i - D i) ^ 2) * p.2 ^ 2) := by fun_prop
+    have h3 : Measurable fun p : ℝ³ × ℝ => Real.exp (-γ * ∑ i, (p.1 i) ^ 2) := by fun_prop
+    exact (h1.mul h3).mul h2
+  have hF_nn : ∀ p, 0 ≤ F p := by
+    intro p
+    by_cases ht : p.2 ∈ Ioi (0 : ℝ)
+    · rw [hF_eq, Set.indicator_of_mem ht]
+      exact mul_nonneg (hPE_nn _) (Real.exp_nonneg _)
+    · rw [hF_eq, Set.indicator_of_notMem ht]
+  refine ⟨hF_meas.aestronglyMeasurable, ?_⟩
+  rw [hasFiniteIntegral_iff_ofReal (Filter.Eventually.of_forall hF_nn)]
+  -- constants of the bound
+  set CD : ℝ := ∏ i : Fin 3, (|D i| + 1) ^ ν i with hCD
+  set M : ℝ := ∫ r : ℝ³, PE r with hM
+  set V : ℝ := (volume B).toReal with hV
+  have hCD_nn : 0 ≤ CD := Finset.prod_nonneg (fun i _ => pow_nonneg (by positivity) _)
+  have hM_nn : 0 ≤ M := integral_nonneg hPE_nn
+  have hV_nn : 0 ≤ V := ENNReal.toReal_nonneg
+  -- whole-space Gaussian integrability and value at exponent t² around D (t > 0)
+  have hint_exp : ∀ t : ℝ, 0 < t →
+      Integrable (fun r : ℝ³ => Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) volume := by
+    intro t ht
+    have ht2 : 0 < t ^ 2 := sq_pos_of_pos ht
+    have h_each : Integrable (fun x : ℝ => Real.exp (-t ^ 2 * x ^ 2)) volume :=
+      integrable_exp_neg_mul_sq ht2
+    have h_base : Integrable (fun r : ℝ³ => ∏ i, Real.exp (-t ^ 2 * (r i) ^ 2)) volume :=
+      Integrable.fintype_prod (μ := fun _ => volume) (fun _ => h_each)
+    have h_eq : (fun r : ℝ³ => ∏ i, Real.exp (-t ^ 2 * (r i - D i) ^ 2)) =
+        fun r : ℝ³ => ∏ i, Real.exp (-t ^ 2 * ((r - D) i) ^ 2) := by
+      funext r; simp only [Pi.sub_apply]
+    have hcomp := h_base.comp_sub_right D
+    rw [← h_eq] at hcomp
+    refine hcomp.congr ?_
+    filter_upwards with r
+    rw [Finset.mul_sum, ← Real.exp_sum]
+  have hval : ∀ t : ℝ, 0 < t → (∫ r : ℝ³, Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) =
+      (Real.sqrt (π / t ^ 2)) ^ 3 := by
+    intro t ht
+    have ht2 : 0 < t ^ 2 := sq_pos_of_pos ht
+    have htrans : (∫ r : ℝ³, Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) =
+        ∫ r : ℝ³, Real.exp (-t ^ 2 * ∑ i, (r i) ^ 2) := by
+      have h := integral_sub_right_eq_self (μ := (volume : Measure ℝ³))
+        (fun r : ℝ³ => Real.exp (-t ^ 2 * ∑ i, (r i) ^ 2)) D
+      rw [← h]
+      refine integral_congr_ae ?_; filter_upwards with r; simp [Pi.sub_apply]
+    rw [htrans]
+    have hv := integral_exp_combined_3d_nonneg (t ^ 2) (0 : ℝ) ht2 le_rfl (0 : ℝ³)
+    rw [add_zero] at hv
+    simp only [mul_zero, sub_zero, Pi.zero_apply, zero_div, Real.exp_zero, mul_one] at hv
+    exact hv
+  -- the inner bound
+  have h_inner : ∀ t ∈ Ioi (0:ℝ), ∫⁻ r, ENNReal.ofReal (F (r, t)) ∂volume ≤
+      ENNReal.ofReal (CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) + M * Real.exp (-t ^ 2)) := by
+    intro t ht
+    rw [mem_Ioi] at ht
+    have ht2 : 0 < t ^ 2 := sq_pos_of_pos ht
+    have hexp_form : (fun r : ℝ³ => Real.exp (-(∑ i, (r i - D i) ^ 2) * t ^ 2)) =
+        (fun r : ℝ³ => Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) := by
+      funext r; congr 1; ring
+    have hint_rt : Integrable (fun r : ℝ³ => PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2))
+        volume := by
+      refine hPE_int.mono' (by fun_prop) ?_
+      filter_upwards with r
+      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hPE_nn _), abs_of_nonneg (Real.exp_nonneg _)]
+      refine mul_le_of_le_one_right (hPE_nn _) ?_
+      refine Real.exp_le_one_iff.mpr ?_
+      have h1 : (0:ℝ) ≤ ∑ i, (r i - D i) ^ 2 := Finset.sum_nonneg (fun i _ => sq_nonneg _)
+      nlinarith
+    have h_fr : ∀ r : ℝ³, F (r, t) = PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) := by
+      intro r
+      simp only [hF, Set.indicator_of_mem ht]
+      rw [hexp_form]
+    have h_congr : (fun r => ENNReal.ofReal (F (r, t))) =
+        fun r => ENNReal.ofReal (PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) := by
+      funext r; rw [h_fr]
+    rw [h_congr, ← ofReal_integral_eq_lintegral_ofReal hint_rt
+      (Filter.Eventually.of_forall (fun r => mul_nonneg (hPE_nn _) (Real.exp_nonneg _)))]
+    refine ENNReal.ofReal_le_ofReal ?_
+    -- split into the box B and its complement
+    have hsplit : (∫ r : ℝ³, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) =
+        (∫ r in B, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) +
+        (∫ r in Bᶜ, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) := by
+      rw [integral_add_compl hB_meas hint_rt]
+    rw [hsplit]
+    -- box part
+    have h_pt_box : ∀ r ∈ B, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) ≤
+        CD * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) := by
+      intro r hr
+      have hpoly : (∏ i : Fin 3, |r i| ^ ν i) ≤ CD := by
+        have h_coord : ∀ i : Fin 3, |r i| ≤ |D i| + 1 := by
+          intro i
+          have hmem : r i ∈ Metric.ball (D i) 1 := by
+            have := Set.mem_univ_pi.mp hr i
+            simpa using this
+          have h1 : |r i - D i| < 1 := by
+            rwa [Real.ball_eq_Ioo, mem_Ioo, abs_sub_lt_iff] at hmem
+            constructor <;> linarith
+          calc |r i| = |r i - D i + D i| := by congr 1; ring
+            _ ≤ |r i - D i| + |D i| := abs_add_le _ _
+            _ ≤ 1 + |D i| := by linarith [h1.le]
+            _ = |D i| + 1 := by ring
+        calc (∏ i : Fin 3, |r i| ^ ν i)
+            ≤ ∏ i : Fin 3, (|D i| + 1) ^ ν i := by
+              refine Finset.prod_le_prod (fun i _ => pow_nonneg (abs_nonneg _) _) (fun i _ => ?_)
+              exact pow_le_pow_left₀ (abs_nonneg _) (h_coord i) _
+          _ = CD := rfl
+      have hexp1 : Real.exp (-γ * ∑ i, (r i) ^ 2) ≤ 1 :=
+        Real.exp_le_one_iff.mpr (by
+          have h1 : (0:ℝ) ≤ ∑ i, (r i) ^ 2 := Finset.sum_nonneg (fun i _ => sq_nonneg _)
+          nlinarith)
+      calc PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)
+          = (∏ i, |r i| ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+            Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) := by simp only [hPE]
+        _ ≤ CD * (1 * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) := by
+            refine mul_le_mul hpoly ?_ (Real.exp_nonneg _) (by positivity)
+            exact mul_le_mul_of_nonneg_right hexp1 (Real.exp_nonneg _)
+        _ = CD * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) := by ring
+    have hbox_int : IntegrableOn (fun r => CD * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) B
+        volume := (hint_exp t ht).integrableOn.const_mul CD
+    have hbox : (∫ r in B, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) ≤
+        CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) := by
+      calc (∫ r in B, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2))
+          ≤ ∫ r in B, CD * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) :=
+            setIntegral_mono_on hint_rt.integrableOn hbox_int hB_meas h_pt_box
+        _ = CD * ∫ r in B, Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) := by
+            rw [integral_const_mul]
+        _ ≤ CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) := by
+            refine mul_le_mul_of_nonneg_left ?_ hCD_nn
+            refine le_min ?_ ?_
+            · calc ∫ r in B, Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)
+                  ≤ ∫ r in B, (1 : ℝ) := by
+                    refine setIntegral_mono_on (hint_exp t ht).integrableOn
+                      (integrableOn_const (by finiteness)) hB_meas (fun r _ => ?_)
+                    refine Real.exp_le_one_iff.mpr ?_
+                    have h1 : (0:ℝ) ≤ ∑ i, (r i - D i) ^ 2 :=
+                      Finset.sum_nonneg (fun i _ => sq_nonneg _)
+                    nlinarith
+                _ = V := by
+                    rw [setIntegral_const, smul_eq_mul, mul_one, hV]
+            · calc ∫ r in B, Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)
+                  ≤ ∫ r : ℝ³, Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) :=
+                    setIntegral_le_integral (hint_exp t ht)
+                      (Filter.Eventually.of_forall (fun r => Real.exp_nonneg _))
+                _ = (Real.sqrt (π / t ^ 2)) ^ 3 := hval t ht
+    -- complement part
+    have h_pt_compl : ∀ r ∈ Bᶜ, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) ≤
+        Real.exp (-t ^ 2) * PE r := by
+      intro r hr
+      have hS : (1:ℝ) ≤ ∑ i, (r i - D i) ^ 2 := by
+        rw [mem_compl_iff, hB, Set.mem_univ_pi] at hr
+        push_neg at hr
+        obtain ⟨i, hi⟩ := hr
+        have h1 : (1:ℝ) ≤ |r i - D i| := by
+          have : r i ∉ Metric.ball (D i) 1 := hi
+          rw [Real.ball_eq_Ioo, Set.mem_Ioo] at this
+          push_neg at this
+          rcases le_or_lt (r i) (D i - 1) with h2 | h2
+          · have : r i - D i ≤ -1 := by linarith
+            calc (1:ℝ) ≤ -(r i - D i) := by linarith
+              _ ≤ |r i - D i| := neg_le_abs _
+          · have : D i + 1 ≤ r i := by
+              rcases this with h3 | h3
+              · linarith [h3 (D i)]
+              · linarith
+            have h4 : (1:ℝ) ≤ r i - D i := by linarith
+            exact le_trans h4 (le_abs_self _)
+        have h2 : (1:ℝ) ≤ (r i - D i) ^ 2 := by
+          have := sq_le_sq' (show -(1:ℝ) ≤ |r i - D i| by linarith [abs_nonneg (r i - D i)]) h1
+          rwa [sq_abs] at this
+        calc (1:ℝ) ≤ (r i - D i) ^ 2 := h2
+          _ ≤ ∑ j, (r j - D j) ^ 2 :=
+            Finset.single_le_sum (fun j _ => sq_nonneg _) (Finset.mem_univ i)
+      have hexp_le : Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2) ≤ Real.exp (-t ^ 2) := by
+        refine Real.exp_le_exp.mpr ?_
+        nlinarith
+      calc PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)
+          ≤ PE r * Real.exp (-t ^ 2) :=
+            mul_le_mul_of_nonneg_left hexp_le (hPE_nn _)
+        _ = Real.exp (-t ^ 2) * PE r := by ring
+    have hcompl : (∫ r in Bᶜ, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) ≤
+        M * Real.exp (-t ^ 2) := by
+      calc (∫ r in Bᶜ, PE r * Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2))
+          ≤ ∫ r in Bᶜ, Real.exp (-t ^ 2) * PE r :=
+            setIntegral_mono_on hint_rt.integrableOn (hPE_int.integrableOn.const_mul _)
+              hB_meas.compl h_pt_compl
+        _ = Real.exp (-t ^ 2) * ∫ r in Bᶜ, PE r := by rw [integral_const_mul]
+        _ ≤ Real.exp (-t ^ 2) * ∫ r : ℝ³, PE r :=
+            mul_le_mul_of_nonneg_left
+              (setIntegral_le_integral hPE_int (Filter.Eventually.of_forall hPE_nn))
+              (Real.exp_nonneg _)
+        _ = M * Real.exp (-t ^ 2) := by ring
+    linarith [hbox, hcompl]
+  -- Tonelli chain
+  rw [lintegral_prod_symm _ ((ENNReal.continuous_ofReal.measurable.comp hF_meas).aemeasurable)]
+  calc ∫⁻ t, ∫⁻ r, ENNReal.ofReal (F (r, t)) ∂volume ∂volume
+      ≤ ∫⁻ t, (Ioi (0:ℝ)).indicator
+          (fun t => ENNReal.ofReal (CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) +
+            M * Real.exp (-t ^ 2))) t ∂volume := by
+        refine lintegral_mono (fun t => ?_)
+        by_cases ht : t ∈ Ioi (0:ℝ)
+        · rw [Set.indicator_of_mem ht]; exact h_inner t ht
+        · rw [Set.indicator_of_notMem ht]
+          have hz : ∀ r : ℝ³, F (r, t) = 0 := by
+            intro r; simp only [hF, Set.indicator_of_notMem ht, mul_zero]
+          simp only [hz, ENNReal.ofReal_zero, lintegral_zero]
+          exact zero_le _
+    _ = ∫⁻ t in Ioi (0:ℝ), ENNReal.ofReal (CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) +
+          M * Real.exp (-t ^ 2)) ∂volume :=
+        lintegral_indicator measurableSet_Ioi _
+    _ = ENNReal.ofReal (∫ t in Ioi (0:ℝ), CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) +
+          M * Real.exp (-t ^ 2)) := by
+        rw [ofReal_integral_eq_lintegral_ofReal ?_ ?_]
+        · exact Filter.Eventually.of_forall (fun t =>
+            add_nonneg (mul_nonneg hCD_nn (le_min hV_nn (by positivity)))
+              (mul_nonneg hM_nn (Real.exp_nonneg _)))
+        · -- integrability of the bound on Ioi 0
+          rw [show Ioi (0:ℝ) = Ioc 0 1 ∪ Ioi 1 from
+            (Ioc_union_Ioi_eq_Ioi (le_of_lt (by norm_num : (0:ℝ) < 1))).symm]
+          refine IntegrableOn.union ?_ ?_
+          · refine IntegrableOn.mono' (integrableOn_const (c := CD * V + M) ?_ ?_) ?_ ?_
+            · rw [Real.volume_Ioc]; simp
+            · finiteness
+            · exact (by fun_prop : Measurable fun t => CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) +
+                M * Real.exp (-t ^ 2)).aestronglyMeasurable.restrict
+            · refine (ae_restrict_iff' measurableSet_Ioc).mpr ?_
+              filter_upwards with t _ht
+              rw [Real.norm_eq_abs,
+                abs_of_nonneg (add_nonneg (mul_nonneg hCD_nn (le_min hV_nn (by positivity)))
+                  (mul_nonneg hM_nn (Real.exp_nonneg _)))]
+              have h1 : CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) ≤ CD * V :=
+                mul_le_mul_of_nonneg_left (min_le_left _ _) hCD_nn
+              have h2 : M * Real.exp (-t ^ 2) ≤ M := by
+                have := Real.exp_le_one_iff.mpr (show -t ^ 2 ≤ 0 by nlinarith [sq_nonneg t])
+                calc M * Real.exp (-t ^ 2) ≤ M * 1 :=
+                      mul_le_mul_of_nonneg_left this hM_nn
+                  _ = M := mul_one _
+              linarith
+          · have h1 : IntegrableOn (fun t => CD * (Real.sqrt (π / t ^ 2)) ^ 3) (Ioi 1) volume := by
+              have h_pw : ∀ t ∈ Ioi (1:ℝ), (Real.sqrt (π / t ^ 2)) ^ 3 =
+                  π ^ ((3:ℝ) / 2) * t ^ (-(3:ℝ)) := by
+                intro t ht
+                rw [mem_Ioi] at ht
+                have ht_pos : 0 < t := by linarith
+                have h_sqrt_pi : (Real.sqrt π) ^ 3 = π ^ ((3 : ℝ) / 2) := by
+                  rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast (π ^ ((1 : ℝ) / 2)) 3,
+                    ← Real.rpow_mul Real.pi_nonneg]
+                  norm_num
+                rw [Real.sqrt_div Real.pi_nonneg, Real.sqrt_sq ht_pos.le, div_pow, h_sqrt_pi,
+                  show t ^ 3 = t ^ (3 : ℝ) by rw [← Real.rpow_natCast]; norm_num,
+                  div_eq_mul_inv, ← Real.rpow_neg ht_pos.le]
+              refine Integrable.mono' (g := fun t => CD * (π ^ ((3:ℝ)/2) * t ^ (-(3:ℝ))))
+                (Integrable.const_mul (integrableOn_Ioi_rpow_of_lt
+                  (by norm_num : (-(3:ℝ)) < -1) (by norm_num : (0:ℝ) < 1)) _)
+                (by fun_prop : Measurable fun t =>
+                  CD * (Real.sqrt (π / t ^ 2)) ^ 3).aestronglyMeasurable.restrict ?_
+              refine (ae_restrict_iff' measurableSet_Ioi).mpr ?_
+              filter_upwards with t ht
+              rw [Real.norm_eq_abs, abs_of_nonneg (by positivity), h_pw t ht]
+            have h2 : IntegrableOn (fun t => M * Real.exp (-t ^ 2)) (Ioi 1) volume := by
+              have h := (integrable_exp_neg_mul_sq (b := 1) one_pos).integrableOn (s := Ioi (1:ℝ))
+              refine Integrable.mono' (g := fun t => M * Real.exp (-1 * t ^ 2))
+                (Integrable.const_mul h _)
+                (by fun_prop : Measurable fun t =>
+                  M * Real.exp (-t ^ 2)).aestronglyMeasurable.restrict ?_
+              refine (ae_restrict_iff' measurableSet_Ioi).mpr ?_
+              filter_upwards with t _
+              rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg hM_nn (Real.exp_nonneg _)),
+                abs_of_nonneg (mul_nonneg hM_nn (Real.exp_nonneg _))]
+              simp only [neg_mul, one_mul]
+            refine IntegrableOn.mono' (h1.add h2) ?_ ?_
+            · exact (by fun_prop : Measurable fun t =>
+                CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) +
+                  M * Real.exp (-t ^ 2)).aestronglyMeasurable.restrict
+            · refine (ae_restrict_iff' measurableSet_Ioi).mpr ?_
+              filter_upwards with t ht
+              rw [mem_Ioi] at ht
+              rw [Real.norm_eq_abs,
+                abs_of_nonneg (add_nonneg (mul_nonneg hCD_nn (le_min hV_nn (by positivity)))
+                  (mul_nonneg hM_nn (Real.exp_nonneg _)))]
+              have ht_pos : 0 < t := by linarith
+              have hle1 : CD * min V ((Real.sqrt (π / t ^ 2)) ^ 3) ≤
+                  CD * (Real.sqrt (π / t ^ 2)) ^ 3 :=
+                mul_le_mul_of_nonneg_left (min_le_right _ _) hCD_nn
+              have hle2 : M * Real.exp (-t ^ 2) ≤ M * Real.exp (-t ^ 2) := le_rfl
+              linarith
+    _ < ⊤ := ENNReal.ofReal_lt_top
+
 /-- Base case of the Coulomb moment: the s-type (zero-moment) identity `integral_exp_neg_mul_sq_coulomb`. -/
 lemma coulombMomentν_zero (γ : ℝ) (hγ : 0 < γ) (D : ℝ³) :
     coulombMomentν 0 γ D = (2 * π / γ) * boys0 (γ * ∑ i : Fin 3, (D i) ^ 2) := by
@@ -1357,7 +2020,78 @@ lemma coulombMomentν_succ (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) (i : F
 lemma eriMomentν_zero (p q : ℝ) (hp : 0 < p) (hq : 0 < q) (W : ℝ³) :
     eriMomentν 0 0 p q W =
       (2 * π ^ (5/2 : ℝ)) / (p * q * Real.sqrt (p + q))
-        * boys0 (p * q / (p + q) * ∑ i : Fin 3, (W i) ^ 2) := by sorry
+        * boys0 (p * q / (p + q) * ∑ i : Fin 3, (W i) ^ 2) := by
+  have hpq : 0 < p + q := by linarith
+  -- Coulomb symmetry/translation: coulomb r₁ (r₂ - W) = coulomb r₂ (r₁ + W).
+  have h_coul (r₁ r₂ : ℝ³) : coulomb r₁ (r₂ - W) = coulomb r₂ (r₁ + W) := by
+    show 1 / Real.sqrt (∑ i, (r₁ i - (r₂ - W) i) ^ 2) =
+      1 / Real.sqrt (∑ i, (r₂ i - (r₁ + W) i) ^ 2)
+    refine congr_arg (fun t => 1 / Real.sqrt t) ?_
+    refine Finset.sum_congr rfl (fun i _ => ?_)
+    simp [Pi.sub_apply, Pi.add_apply]
+    ring
+  -- Inner r₂ integral: a Coulomb–Gaussian identity centered at r₁ + W.
+  have h_inner (r₁ : ℝ³) :
+      (∫ r₂ : ℝ³, Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) * coulomb r₁ (r₂ - W)) =
+        (2 * π / q) * boys0 (q * ∑ i : Fin 3, ((r₁ + W) i) ^ 2) := by
+    rw [show (∫ r₂ : ℝ³, Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) * coulomb r₁ (r₂ - W)) =
+        (∫ r₂ : ℝ³, Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) * coulomb r₂ (r₁ + W)) by
+      refine integral_congr_ae ?_; filter_upwards with r₂; rw [h_coul r₁ r₂]]
+    exact integral_exp_neg_mul_sq_coulomb q hq (r₁ + W)
+  unfold eriMomentν
+  simp only [Pi.zero_apply, pow_zero, Finset.prod_const_one, one_mul]
+  -- Reassociate the integrand and pull exp(-p‖r₁‖²) out of the r₂ integral.
+  rw [show (∫ r₁ : ℝ³, ∫ r₂ : ℝ³,
+        Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) * Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) *
+          coulomb r₁ (r₂ - W)) =
+      (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+        (∫ r₂ : ℝ³, Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) * coulomb r₁ (r₂ - W))) by
+    refine integral_congr_ae ?_; filter_upwards with r₁
+    rw [show (∫ r₂ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+          Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) * coulomb r₁ (r₂ - W)) =
+        (∫ r₂ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+          (Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) * coulomb r₁ (r₂ - W))) by
+      refine integral_congr_ae ?_; filter_upwards with r₂; ring,
+      integral_const_mul]]
+  -- Evaluate the inner integral, then pull the constant (2π/q) out.
+  rw [show (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+        (∫ r₂ : ℝ³, Real.exp (-q * ∑ i : Fin 3, (r₂ i) ^ 2) * coulomb r₁ (r₂ - W))) =
+      (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+        ((2 * π / q) * boys0 (q * ∑ i : Fin 3, ((r₁ + W) i) ^ 2))) by
+    refine integral_congr_ae ?_; filter_upwards with r₁; rw [h_inner r₁]]
+  rw [show (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+        ((2 * π / q) * boys0 (q * ∑ i : Fin 3, ((r₁ + W) i) ^ 2))) =
+      (2 * π / q) * (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+        boys0 (q * ∑ i : Fin 3, ((r₁ + W) i) ^ 2)) by
+    rw [show (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+          ((2 * π / q) * boys0 (q * ∑ i : Fin 3, ((r₁ + W) i) ^ 2))) =
+        (∫ r₁ : ℝ³, (2 * π / q) * (Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+          boys0 (q * ∑ i : Fin 3, ((r₁ + W) i) ^ 2))) by
+      refine integral_congr_ae ?_; filter_upwards with r₁; ring,
+      integral_const_mul]]
+  -- The remaining integral is `integral_gaussian_mul_boys0` with P = 0, Q = -W.
+  rw [show (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i) ^ 2) *
+        boys0 (q * ∑ i : Fin 3, ((r₁ + W) i) ^ 2)) =
+      (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - (0 : ℝ³) i) ^ 2) *
+        boys0 (q * ∑ i : Fin 3, (r₁ i - (-W) i) ^ 2)) by
+    refine integral_congr_ae ?_; filter_upwards with r₁
+    simp [Pi.sub_apply, Pi.add_apply, Pi.neg_apply]]
+  rw [integral_gaussian_mul_boys0 p q hp hq 0 (-W)]
+  -- Reconcile ‖0 - (-W)‖² = ‖W‖² and the constant prefactor.
+  have h_sum : ∑ i : Fin 3, ((0 : ℝ³) i - (-W) i) ^ 2 = ∑ i : Fin 3, (W i) ^ 2 := by
+    refine Finset.sum_congr rfl (fun i _ => ?_); simp
+  rw [h_sum]
+  have h_sqrt_pi_cube : (Real.sqrt π) ^ 3 = π ^ (3/2 : ℝ) := by
+    have h1 : (Real.sqrt π) ^ 3 = ((Real.sqrt π) ^ 2) * Real.sqrt π := by ring
+    rw [h1, Real.sq_sqrt (by positivity : 0 ≤ π)]
+    have h_pi_1 : π ^ (1 : ℝ) = π := by simp
+    rw [show (3/2 : ℝ) = 1 + (1/2 : ℝ) by norm_num, Real.rpow_add Real.pi_pos,
+      Real.sqrt_eq_rpow, h_pi_1]
+  have h_pi_5_2 : π ^ (5/2 : ℝ) = π * π ^ (3/2 : ℝ) := by
+    rw [show (5/2 : ℝ) = 1 + (3/2 : ℝ) by norm_num, Real.rpow_add Real.pi_pos]
+    simp
+  rw [h_sqrt_pi_cube, h_pi_5_2]
+  field_simp [hp.ne', hq.ne', (Real.sqrt_pos.mpr hpq).ne']
 
 /-- Transfer recurrence for the `r₁`-moment (electron 1), with sign `+1/(2p)` on the derivative
 (since `∂_{r₁ᵢ} coulomb(r₁,r₂-W) = ∂_{Wᵢ} coulomb(r₁,r₂-W)`). -/
