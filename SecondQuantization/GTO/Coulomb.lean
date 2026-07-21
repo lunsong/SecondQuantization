@@ -53,6 +53,7 @@ lemma boys_eq_boys0 : boys 0 = boys0 := by
 lemma boys_zero_val (n : ℕ) : boys n 0 = 1 / (2 * (n : ℝ) + 1) := by
   simp [boys]
 
+set_option linter.flexible false in
 /-- Vertical recurrence `boys (n+1) t = ((2n+1)·boys n t - exp(-t)) / (2t)` for `t ≠ 0`,
 obtained by integrating `d(u^(2n+1)·exp(-t·u²))/du` over `[0,1]`. -/
 lemma boys_succ (n : ℕ) (t : ℝ) (ht : t ≠ 0) :
@@ -68,19 +69,23 @@ lemma boys_succ (n : ℕ) (t : ℝ) (ht : t ≠ 0) :
     intro u
     have hd_pow : HasDerivAt (fun x => x ^ (2 * n + 1)) ((2 * (n : ℝ) + 1) * u ^ (2 * n)) u := by
       have := hasDerivAt_pow (2 * n + 1) u
-      convert this using 1 <;> push_cast <;> ring
+      convert this using 1; push_cast; ring
     have hd_inner : HasDerivAt (fun x => -t * x ^ 2) (-t * (2 * u)) u := by
       have hd_sq : HasDerivAt (fun x => x ^ 2) (2 * u) u := by
         have := hasDerivAt_pow 2 u
-        convert this using 1 <;> simp only [pow_one]
-      convert hd_sq.const_mul (-t) using 1 <;> ring
+        convert this using 1
+        ring
+      convert hd_sq.const_mul (-t) using 1
     have hd_exp : HasDerivAt (fun x => Real.exp (-t * x ^ 2))
         (Real.exp (-t * u ^ 2) * (-t * (2 * u))) u := by
-      convert hd_inner.exp using 1 <;> ring
+      convert hd_inner.exp using 1
     have := hd_pow.mul hd_exp
-    convert this using 1 <;> push_cast <;> ring
+    convert this using 1; ring
   have hg_cont : Continuous g := by unfold g; fun_prop
-  have hint : IntervalIntegrable g volume 0 1 := hg_cont.intervalIntegrable
+  have hint : IntervalIntegrable g volume 0 1 := by
+    apply Continuous.intervalIntegrable
+    rw [hg_def]
+    continuity
   have hF1 : F 1 = Real.exp (-t) := by simp [F]
   have hF0 : F 0 = 0 := by simp [F]
   -- Fundamental theorem of calculus: `(2n+1)·boys n t - 2t·boys (n+1) t = exp(-t)`.
@@ -89,19 +94,45 @@ lemma boys_succ (n : ℕ) (t : ℝ) (ht : t ≠ 0) :
     have e2 : boys (n + 1) t = ∫ u in (0:ℝ)..1, u ^ (2 * (n + 1)) * Real.exp (-t * u ^ 2) := rfl
     rw [e1, e2]
     have hA : IntervalIntegrable (fun u : ℝ => (2 * (n : ℝ) + 1) * (u ^ (2 * n) * Real.exp (-t * u ^ 2)))
-        volume 0 1 := (by fun_prop : Continuous _).intervalIntegrable
+        volume 0 1 := by apply Continuous.intervalIntegrable; continuity
     have hB : IntervalIntegrable (fun u : ℝ => 2 * t * (u ^ (2 * (n + 1)) * Real.exp (-t * u ^ 2)))
-        volume 0 1 := (by fun_prop : Continuous _).intervalIntegrable
-    rw [← integral_const_mul, ← integral_const_mul, ← integral_sub hA hB]
-    rw [integral_eq_sub_of_hasDerivAt (fun u _ => hF_deriv u) hint, hF1, hF0]
-  -- Solve for `boys (n+1) t`.
+        volume 0 1 := by apply Continuous.intervalIntegrable; continuity
+    have := intervalIntegral.integral_eq_sub_of_hasDerivAt (fun u _ => hF_deriv u) hint
+    simp [hF_def, hg_def] at this
+    rw [← intervalIntegral.integral_const_mul, ← intervalIntegral.integral_const_mul,
+      ← intervalIntegral.integral_sub hA hB, ← this]
+    grind
   field_simp
   linarith
 
 /-- The `n`-th `t`-derivative of `boys0` is `(-1)^n · boys n`, since differentiating under the
 integral brings down a factor `(-u²)^n`. -/
 lemma boys_iteratedDeriv (n : ℕ) (t : ℝ) :
-    (deriv^[n] boys0) t = (-1 : ℝ) ^ n * boys n t := by sorry
+    (deriv^[n] boys0) t = (-1 : ℝ) ^ n * boys n t := by
+  unfold boys boys0
+  have (m : ℕ) (k : ℝ) : deriv^[m] (fun x ↦ rexp (-x * k ^ 2)) = fun t ↦ (-1) ^ m * k ^ (2 * m) * rexp (-t * k ^ 2) := by
+    induction m with
+    | zero =>
+      simp
+    | succ n ih =>
+      rw [Function.iterate_succ_apply', ih]
+      simp; grind
+  trans ∫ (u : ℝ) in 0..1, deriv^[n] (fun t ↦ rexp (-t * u ^ 2)) t
+  · revert t
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      have ih' := funext ih
+      apply funext_iff.mp
+      rw [Function.iterate_succ_apply', ih']
+      apply deriv_eq
+      intro x
+      conv =>
+        arg 1; intro t; arg 1; intro u; fun
+        rw [this]
+      sorry
+  · sorry
+
 
 /-! ## 1. Derivative of `u/√(γ+u²)` = `γ/(γ+u²)^(3/2)` -/
 
