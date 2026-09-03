@@ -70,18 +70,23 @@ lemma boys_succ (n : ℕ) (t : ℝ) (ht : t ≠ 0) :
     intro u
     have hd_pow : HasDerivAt (fun x => x ^ (2 * n + 1)) ((2 * (n : ℝ) + 1) * u ^ (2 * n)) u := by
       have := hasDerivAt_pow (2 * n + 1) u
-      convert this using 1; push_cast; ring
+      convert this using 1
+      any_goals rfl
+      push_cast; ring
     have hd_inner : HasDerivAt (fun x => -t * x ^ 2) (-t * (2 * u)) u := by
       have hd_sq : HasDerivAt (fun x => x ^ 2) (2 * u) u := by
         have := hasDerivAt_pow 2 u
         convert this using 1
+        any_goals rfl
         ring
       convert hd_sq.const_mul (-t) using 1
     have hd_exp : HasDerivAt (fun x => Real.exp (-t * x ^ 2))
         (Real.exp (-t * u ^ 2) * (-t * (2 * u))) u := by
       convert hd_inner.exp using 1
     have := hd_pow.mul hd_exp
-    convert this using 1; ring
+    convert this using 1
+    any_goals rfl
+    ring
   have hg_cont : Continuous g := by unfold g; fun_prop
   have hint : IntervalIntegrable g volume 0 1 := by
     apply Continuous.intervalIntegrable
@@ -102,7 +107,7 @@ lemma boys_succ (n : ℕ) (t : ℝ) (ht : t ≠ 0) :
     simp [hF_def, hg_def] at this
     rw [← intervalIntegral.integral_const_mul, ← intervalIntegral.integral_const_mul,
       ← intervalIntegral.integral_sub hA hB, ← this]
-    grind
+    congr; ext x; ring_nf
   field_simp
   linarith
 
@@ -191,12 +196,15 @@ lemma boys_iteratedDeriv (n : ℕ) (t : ℝ) :
           have h1 : HasDerivAt (fun s : ℝ => -s * u ^ 2) (-u ^ 2) t := by
             have h := ((hasDerivAt_id t).neg).mul_const (u ^ 2)
             convert h using 1
+            any_goals rfl
             ring
           have h2 := h1.exp
           have h3 := h2.const_mul ((-1 : ℝ) ^ n * u ^ (2 * n))
           convert h3 using 1
+          any_goals rfl
           ring
       convert hmain using 1
+      any_goals rfl
       refine intervalIntegral.integral_congr fun u _ => ?_
       rw [this (n + 1) u]
       show (-1) ^ (n + 1) * u ^ (2 * (n + 1)) * rexp (-x * u ^ 2) =
@@ -217,13 +225,16 @@ lemma hasDerivAt_u_div_sqrt_add_sq (γ : ℝ) (hγ : 0 < γ) (u : ℝ) :
   have h_sqrt_ne : Real.sqrt (γ + u ^ 2) ≠ 0 := (Real.sqrt_pos.mpr h_add_pos).ne'
   have h_sq_deriv : HasDerivAt (fun x : ℝ => x ^ 2) (2 * u) u := by
     have h_mul := (hasDerivAt_id u).mul (hasDerivAt_id u)
-    simpa [sq, two_mul] using h_mul
+    convert h_mul <;> try rfl
+    · simp [pow_two]
+    · simp [two_mul]
   have h_add_deriv : HasDerivAt (fun x : ℝ => γ + x ^ 2) (2 * u) u := h_sq_deriv.const_add γ
   have h_denom_deriv : HasDerivAt (fun x : ℝ => Real.sqrt (γ + x ^ 2)) (u / Real.sqrt (γ + u ^ 2)) u := by
     have h_sqrt_deriv : HasDerivAt Real.sqrt ((2 * Real.sqrt (γ + u ^ 2))⁻¹) (γ + u ^ 2) := by
       simpa [one_div] using hasDerivAt_sqrt (by nlinarith : γ + u ^ 2 ≠ 0)
     have h_comp := HasDerivAt.comp u h_sqrt_deriv h_add_deriv
-    simpa [div_eq_mul_inv, mul_comm, mul_left_comm, mul_assoc] using h_comp
+    convert h_comp <;> try rfl
+    ring
   have h_div := HasDerivAt.div (hasDerivAt_id u) h_denom_deriv h_sqrt_ne
   refine h_div.congr_deriv ?_
   field_simp [h_sqrt_ne, show γ + u ^ 2 ≠ 0 from by nlinarith]
@@ -597,7 +608,7 @@ lemma integrable_prod_gaussian_coulomb (γ : ℝ) (hγ : 0 < γ) (A : ℝ³) :
       (fun p => Real.exp (-γ * ∑ i, (p.1 i) ^ 2) *
                 Real.exp (-(∑ i, (p.1 i - A i) ^ 2) * p.2 ^ 2)) := by
     funext p
-    simp only [hfdef, Set.indicator_apply, mem_setOf_eq, mem_Ioi]
+    simp only [hfdef, Set.indicator_apply, mem_ofPred_eq, mem_Ioi]
     split_ifs <;> simp
   have hf_meas : Measurable f := by
     rw [hf_eq]
@@ -852,7 +863,9 @@ private lemma hasDerivAt_u_div_sqrt_add_p_sq (q p u : ℝ) (hq : 0 < q) (hp : 0 
   have h_sqrt_ne : Real.sqrt (q + p * u ^ 2) ≠ 0 := (Real.sqrt_pos.mpr h_add_pos).ne'
   have h_ne : q + p * u ^ 2 ≠ 0 := h_add_pos.ne'
   have h_sq : HasDerivAt (fun x : ℝ => x ^ 2) (2 * u) u := by
-    simpa [sq, two_mul] using (hasDerivAt_id u).mul (hasDerivAt_id u)
+    have := (hasDerivAt_id u).mul (hasDerivAt_id u)
+    simp [sq, two_mul] at this ⊢
+    exact this
   have h_pu2 : HasDerivAt (fun x : ℝ => p * x ^ 2) (p * (2 * u)) u := h_sq.const_mul p
   have h_add_deriv : HasDerivAt (fun x : ℝ => q + p * x ^ 2) (p * (2 * u)) u := h_pu2.const_add q
   have h_denom_deriv : HasDerivAt (fun x : ℝ => Real.sqrt (q + p * x ^ 2))
@@ -860,7 +873,8 @@ private lemma hasDerivAt_u_div_sqrt_add_p_sq (q p u : ℝ) (hq : 0 < q) (hp : 0 
     have h_sqrt_deriv : HasDerivAt Real.sqrt ((2 * Real.sqrt (q + p * u ^ 2))⁻¹) (q + p * u ^ 2) := by
       simpa [one_div] using hasDerivAt_sqrt (by nlinarith : q + p * u ^ 2 ≠ 0)
     have h_comp := HasDerivAt.comp u h_sqrt_deriv h_add_deriv
-    simpa [div_eq_mul_inv, mul_comm, mul_left_comm, mul_assoc] using h_comp
+    convert h_comp <;> try rfl
+    ring
   have h_div := HasDerivAt.div (hasDerivAt_id u) h_denom_deriv h_sqrt_ne
   refine h_div.congr_deriv ?_
   have h_sq_sqrt : Real.sqrt (q + p * u ^ 2) ^ 2 = q + p * u ^ 2 := Real.sq_sqrt (by nlinarith)
@@ -901,7 +915,7 @@ private lemma integral_Icc_gaussian_to_boys0 (p q S : ℝ) (hp : 0 < p) (hq : 0 
   have hφ_deriv (u : ℝ) : HasDerivAt φ (φ' u) u := by
     dsimp [φ]
     have hu := hasDerivAt_u_div_sqrt_add_p_sq q p u hq hp.le
-    convert HasDerivAt.const_mul (Real.sqrt (p + q)) hu using 1
+    convert HasDerivAt.const_mul (Real.sqrt (p + q)) hu <;> try rfl
     dsimp [φ']; rw [h_pow3 u]; ring
   have hφ'_cont : ContinuousOn φ' (Set.uIcc (0:ℝ) 1) := by
     rw [Set.uIcc_of_le (by norm_num : (0:ℝ) ≤ 1)]
@@ -1762,7 +1776,7 @@ lemma eriMomentν_zero (p q : ℝ) (hp : 0 < p) (hq : 0 < q) (W : ℝ³) :
       (∫ r₁ : ℝ³, Real.exp (-p * ∑ i : Fin 3, (r₁ i - (0 : ℝ³) i) ^ 2) *
         boys0 (q * ∑ i : Fin 3, (r₁ i - (-W) i) ^ 2)) by
     refine integral_congr_ae ?_; filter_upwards with r₁
-    simp [Pi.sub_apply, Pi.add_apply, Pi.neg_apply]]
+    simp [Pi.add_apply, Pi.neg_apply]]
   rw [integral_gaussian_mul_boys0 p q hp hq 0 (-W)]
   -- Reconcile ‖0 - (-W)‖² = ‖W‖² and the constant prefactor.
   have h_sum : ∑ i : Fin 3, ((0 : ℝ³) i - (-W) i) ^ 2 = ∑ i : Fin 3, (W i) ^ 2 := by

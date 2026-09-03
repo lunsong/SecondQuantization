@@ -51,10 +51,10 @@ theorem exp_adj {α : Type} [Fintype α] (A : Operator α R)
   let A_left := ContinuousLinearMap.mul R (Operator α R) A
   let A_right := (ContinuousLinearMap.mul R (Operator α R)).flip (-A)
   have h_commute : Commute A_left A_right := by ext1 X; simp [A_left, A_right, mul_assoc]
-  haveI : NormedAlgebra ℚ (Operator α R →L[R] Operator α R) :={
+  have : NormedAlgebra ℚ (Operator α R →L[R] Operator α R) :={
     norm_smul_le _ _ := ContinuousLinearMap.opNorm_smul_le _ _
   }
-  haveI : CompleteSpace (Operator α R →L[R] Operator α R) :=
+  have : CompleteSpace (Operator α R →L[R] Operator α R) :=
     FiniteDimensional.complete R (Operator α R →L[R] Operator α R)
   have h1 := NormedSpace.exp_add_of_commute h_commute
   have h_exp_A_left : NormedSpace.exp A_left =
@@ -69,8 +69,7 @@ theorem exp_adj {α : Type} [Fintype α] (A : Operator α R)
     | succ n ih =>
       simp only [ContinuousLinearMap.mul_apply'] at ih ⊢
       rw [add_comm, pow_add, pow_one, mul_assoc, ih, pow_add, pow_one]
-      simp only [ContinuousLinearMap.coe_mul, Function.comp_apply, ContinuousLinearMap.mul_apply',
-        A_left]
+      simp [A_left]
   have h_exp_A_right : NormedSpace.exp A_right =
       (ContinuousLinearMap.mul R (Operator α R)).flip (NormedSpace.exp (-A)) := by
     apply Eq.symm
@@ -83,8 +82,7 @@ theorem exp_adj {α : Type} [Fintype α] (A : Operator α R)
     | succ n ih =>
       simp only [ContinuousLinearMap.flip_apply, ContinuousLinearMap.mul_apply'] at ih ⊢
       rw [pow_succ, ← mul_assoc, ih, add_comm, pow_add, pow_one]
-      simp only [ContinuousLinearMap.coe_mul, Function.comp_apply, ContinuousLinearMap.flip_apply,
-        ContinuousLinearMap.mul_apply', A_right]
+      simp [A_right]
   intro i
   let φ : (Matrix ι ι R) →L[R] Operator α R := {
     toFun M := ∑ j, M i j • x j
@@ -95,17 +93,21 @@ theorem exp_adj {α : Type} [Fintype α] (A : Operator α R)
   have h_exp_ad : φ (NormedSpace.exp K) =
       ContinuousLinearMap.apply R (Operator α R) (x i) (NormedSpace.exp ad) := by
     open scoped Matrix.Norms.Operator in apply ContinuousLinearMap.exp_eq_of_pow_eq'
-    simp only [ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk,
-      ContinuousLinearMap.apply_apply, φ]
     intro n
     revert i
-    simp only
     induction n with
-    | zero => simp [Matrix.one_apply]
+    | zero => 
+      intro i
+      simp only [pow_zero, ContinuousLinearMap.apply_apply, one_apply_eq_self]
+      simp only [DFunLike.coe, Matrix.one_apply, ite_smul, one_smul,
+        zero_smul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
     | succ n ih =>
       intro i
+      simp only [DFunLike.coe] at ih ⊢
+      simp only [AddHom.toFun_eq_coe, LinearMap.coe_toAddHom, ContinuousLinearMap.coe_coe,
+        ContinuousLinearMap.apply_apply] at ih ⊢
       conv_rhs =>
-        rw [pow_succ, ContinuousLinearMap.mul_apply]
+        rw [pow_succ, mul_apply_eq_comp]
         arg 2
         equals ∑ j, K i j • x j =>
           simp [ad, A_left, A_right, ← sub_eq_add_neg, h]
@@ -124,3 +126,4 @@ theorem exp_adj {α : Type} [Fintype α] (A : Operator α R)
   · rw [← h1]; exact h_exp_ad.symm
 
 end Fermion
+

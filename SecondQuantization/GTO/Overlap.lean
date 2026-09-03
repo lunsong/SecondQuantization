@@ -87,6 +87,7 @@ lemma integral_gaussian_moment_1d (n : ℕ) (γ : ℝ) (hγ : γ > 0) :
         exact (Real.hasDerivAt_exp (-γ * x ^ 2)).comp x h_inner
       have h_mul := h1.mul h2
       convert h_mul using 1
+      any_goals rfl
       ring
     -- Integrability conditions
     have h_int_f : Integrable f volume := by dsimp [f]; simpa using h_int (m + 1)
@@ -395,15 +396,15 @@ theorem overlap_primitiveGTO (α β : ℝ) (hpos : α + β > 0) (R₁ R₂ : ℝ
         (fun x : ℝ => (x + A) ^ (l i) * (x + B) ^ (m i) * Real.exp (-γ * x ^ 2)) := by
       ext x; dsimp [A, B]; ring
     rw [h_rewrite_AB, h_integrand]
-    rw [integral_finset_sum (Finset.range (l i + 1))
+    rw [integral_finsetSum (Finset.range (l i + 1))
       (f := fun p x => ∑ q ∈ Finset.range (m i + 1),
         (((l i).choose p : ℝ) * ((m i).choose q : ℝ) *
           A ^ (l i - p) * B ^ (m i - q)) * (x ^ (p + q) * Real.exp (-γ * x ^ 2)))
-      (fun p _ => integrable_finset_sum (Finset.range (m i + 1))
+      (fun p _ => integrable_finsetSum (Finset.range (m i + 1))
         (fun q _ => hint' (p + q) (((l i).choose p : ℝ) * ((m i).choose q : ℝ) *
           A ^ (l i - p) * B ^ (m i - q))))]
     refine Finset.sum_congr rfl (fun p _ => ?_)
-    rw [integral_finset_sum (Finset.range (m i + 1))
+    rw [integral_finsetSum (Finset.range (m i + 1))
       (f := fun q x => (((l i).choose p : ℝ) * ((m i).choose q : ℝ) *
         A ^ (l i - p) * B ^ (m i - q)) * (x ^ (p + q) * Real.exp (-γ * x ^ 2)))
       (fun q _ => hint' (p + q) (((l i).choose p : ℝ) * ((m i).choose q : ℝ) *

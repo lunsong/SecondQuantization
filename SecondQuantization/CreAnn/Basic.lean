@@ -50,6 +50,7 @@ def cre (x : α) : Operator α R where
     simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, Pi.add_apply,
       ite_mul, one_mul, neg_mul, neg_add_rev]
     grind
+  cont := by continuity
 
 @[continuity]
 theorem continuous_ite_left {c : Prop} [Decidable c] {β : Type} [TopologicalSpace β] {x : β} :
@@ -68,10 +69,10 @@ def ann (x : α) : Operator α R where
     simp only [commSign, Int.reduceNeg, Int.cast_ite, Int.cast_one, Int.cast_neg, Pi.add_apply,
       ite_mul, one_mul, neg_mul, neg_add_rev, ite_not]
     grind
+  cont := by continuity
 
 variable {R}
 
-set_option linter.flexible false in
 theorem cre_ann {x y : α} : cre R x * ann R y + ann R y * cre R x = if x = y then 1 else 0 := by
   ext φ s
   simp [cre, ann, commSign_erase, commSign_insert]
@@ -89,7 +90,6 @@ theorem cre_ann {x y : α} : cre R x * ann R y + ann R y * cre R x = if x = y th
     rw [h5, Finset.erase_insert h2]
     rcases commSign_range s y with h | h <;> simp [h]
 
-set_option linter.flexible false in
 theorem cre_cre {x y : α} : cre R x * cre R y + cre R y * cre R x = 0 := by
   ext φ s
   simp [cre, commSign_erase, Finset.erase_right_comm]
@@ -97,8 +97,6 @@ theorem cre_cre {x y : α} : cre R x * cre R y + cre R y * cre R x = 0 := by
   any_goals simp
   any_goals grind
 
-
-set_option linter.flexible false in
 theorem ann_ann {x y : α} : ann R x * ann R y + ann R y * ann R x = 0 := by
   ext φ s
   simp [ann, commSign_insert, Finset.insert_comm]
@@ -117,9 +115,7 @@ theorem pure_eq_prod_cre_apply_vacuum (s : Finset α) :
   · intro a s ha ih
     rw [Finset.sort_insert _ (fun b hc => (ha b hc).le) (fun hc => (ha a hc).ne rfl)]
     · ext s'
-      simp only [pure, List.map_cons, cre, List.prod_cons, ContinuousLinearMap.coe_mul,
-        ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk, Function.comp_apply, ← ih,
-        mul_ite, mul_one, mul_zero]
+      simp [cre, ← ih]
       by_cases h1 : a ∈ s'
       · by_cases h2 : insert a s = s'
         · have : s = s'.erase a := by

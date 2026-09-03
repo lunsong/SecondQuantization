@@ -31,7 +31,7 @@ local notation "π[" i "]" => ContinuousLinearMap.proj (R := ℝ) (φ := fun _ :
 /-- Application of a sum of scaled projections to `Pi.single i 1`. -/
 lemma proj_sum_apply_single (a : Fin 3 → ℝ) (i : Fin 3) :
     (∑ j : Fin 3, a j • π[j]) (Pi.single i (1 : ℝ)) = a i := by
-  simp [ContinuousLinearMap.sum_apply, ContinuousLinearMap.smul_apply, Pi.single_apply]
+  simp [Pi.single_apply]
 
 /-- The Fréchet derivative of `primitiveGTO_s α R` at `r`. -/
 lemma fderiv_primitiveGTO_s (α : ℝ) (R r : ℝ³) :
@@ -49,11 +49,10 @@ lemma fderiv_primitiveGTO_s (α : ℝ) (R r : ℝ³) :
       ∑ i : Fin 3, (2 * (r i - R i)) • π[i] := by
     have := fderiv_sum (fun (i : Fin 3) (_hi : i ∈ (Finset.univ : Finset (Fin 3))) => h_sq_diff i)
     -- this : fderiv ℝ (∑ i ∈ Finset.univ, (fun r' => (r' i - R i) ^ 2)) r =
-    --   ∑ i ∈ Finset.univ, fderiv ℝ (fun r' => (r' i - R i) ^ 2) r
-    simpa [Finset.sum_apply, h_sq] using this
-  have hsum_diff : DifferentiableAt ℝ (fun (r' : ℝ³) => ∑ i : Fin 3, (r' i - R i) ^ 2) r := by
-    simpa [Finset.sum_apply] using
-      DifferentiableAt.sum (fun (i : Fin 3) (_hi : i ∈ (Finset.univ : Finset (Fin 3))) => h_sq_diff i)
+    simp [h_sq] at this
+    exact this
+  have hsum_diff : DifferentiableAt ℝ (fun (r' : ℝ³) => ∑ i : Fin 3, (r' i - R i) ^ 2) r :=
+    DifferentiableAt.sum (fun (i : Fin 3) (_hi : i ∈ (Finset.univ : Finset (Fin 3))) => h_sq_diff i)
   have hg_diff : DifferentiableAt ℝ (fun r' : ℝ³ => -α * ∑ i : Fin 3, (r' i - R i) ^ 2) r :=
     hsum_diff.const_mul (-α)
   unfold primitiveGTO_s primitiveGTO
@@ -61,7 +60,7 @@ lemma fderiv_primitiveGTO_s (α : ℝ) (R r : ℝ³) :
   rw [fderiv_exp hg_diff]
   congr 1
   rw [fderiv_const_mul hsum_diff (-α), hsum]
-  simp [smul_smul, Finset.smul_sum, mul_comm, mul_left_comm, mul_assoc]
+  simp [smul_smul, Finset.smul_sum, mul_comm, mul_left_comm]
 
 /-- The directional derivative of `primitiveGTO_s α R` along coordinate `i`. -/
 lemma deriv_coord_primitiveGTO_s (α : ℝ) (R : ℝ³) (i : Fin 3) (r : ℝ³) :
@@ -72,7 +71,7 @@ lemma deriv_coord_primitiveGTO_s (α : ℝ) (R : ℝ³) (i : Fin 3) (r : ℝ³) 
     ((primitiveGTO_s α R r) • (∑ j : Fin 3, ((-2 * α) * (r j - R j)) • π[j]))
         (Pi.single i (1 : ℝ))
     = (primitiveGTO_s α R r) * ((∑ j : Fin 3, ((-2 * α) * (r j - R j)) • π[j])
-        (Pi.single i (1 : ℝ))) := by simp [ContinuousLinearMap.smul_apply, smul_eq_mul]
+        (Pi.single i (1 : ℝ))) := by simp [smul_eq_mul]
     _ = (primitiveGTO_s α R r) * ((-2 * α) * (r i - R i)) := by rw [proj_sum_apply_single]
     _ = (-2 * α) * (r i - R i) * (primitiveGTO_s α R r) := by ring
 
@@ -148,7 +147,7 @@ lemma fderiv_primitiveGTO (α : ℝ) (R : ℝ³) (l : Fin 3 → ℕ) (i : Fin 3)
   have hP : fderiv ℝ P r =
       ∑ j : Fin 3, ((∏ k ∈ (Finset.univ : Finset (Fin 3)).erase j, (r k - R k) ^ l k) *
         ((l j : ℝ) * (r j - R j) ^ (l j - 1))) • π[j] := by
-    rw [fderiv_finset_prod]
+    rw [fderiv_finsetProd]
     · refine Finset.sum_congr rfl (fun j _ => ?_)
       rw [fderiv_coord_pow, smul_smul]
     · intro j _; exact (((π[j]).hasFDerivAt (x := r)).sub_const (R j)).differentiableAt.pow (l j)
@@ -175,7 +174,7 @@ lemma fderiv_primitiveGTO (α : ℝ) (R : ℝ³) (l : Fin 3 → ℕ) (i : Fin 3)
     simp only [primitiveGTO, primitiveGTO_s, Pi.zero_apply, pow_zero, Finset.prod_const_one,
       one_mul]
   rw [hFG, fderiv_mul hdP hdG]
-  simp only [ContinuousLinearMap.smul_apply, ContinuousLinearMap.add_apply, smul_eq_mul]
+  simp only [add_apply, smul_apply, smul_eq_mul]
   rw [hPi, hG, hPdef, hGdef]
   simp only [primitiveGTO, primitiveGTO_s, Pi.zero_apply, pow_zero, Finset.prod_const_one,
     one_mul]
@@ -218,8 +217,8 @@ lemma integrable_poly_exp (γ : ℝ) (hγ : 0 < γ) (A B : ℝ) (n p : ℕ) :
             (y ^ (a + b) * Real.exp (-γ * y ^ 2)) := by
         simp [Finset.sum_mul, mul_assoc]
   rw [h_eq]
-  refine integrable_finset_sum _ (fun a _ => ?_)
-  refine integrable_finset_sum _ (fun b _ => ?_)
+  refine integrable_finsetSum _ (fun a _ => ?_)
+  refine integrable_finsetSum _ (fun b _ => ?_)
   exact (hint (a + b)).const_mul _
 
 /-- The pointwise product of two primitive GTOs is integrable on `ℝ³` for `α, β > 0`. Each axis
@@ -334,13 +333,13 @@ theorem kinetic_primitiveGTO (α β : ℝ) (hα : 0 < α) (hβ : 0 < β) (R₁ R
     exact Finset.sum_congr rfl (fun i _ => hT i r)
   rw [integral_congr_ae hcongr]
   -- pull the integral through the outer sum over coordinates
-  rw [integral_finset_sum Finset.univ (fun i _ => by
-      refine integrable_finset_sum Finset.univ (fun j _ =>
+  rw [integral_finsetSum Finset.univ (fun i _ => by
+      refine integrable_finsetSum Finset.univ (fun j _ =>
         (h_int_prod i j).const_mul (c i j)))]
   congr 1
   refine Finset.sum_congr rfl (fun i _ => ?_)
   -- pull the integral through the inner four-term sum and the constant coefficients
-  rw [integral_finset_sum Finset.univ (fun j _ => (h_int_prod i j).const_mul (c i j))]
+  rw [integral_finsetSum Finset.univ (fun j _ => (h_int_prod i j).const_mul (c i j))]
   simp_rw [integral_const_mul]
   simp only [overlap]
   rw [Fin.sum_univ_four]
