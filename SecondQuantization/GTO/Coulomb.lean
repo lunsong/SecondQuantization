@@ -1687,19 +1687,230 @@ private lemma integrable_poly_abs_mul_exp_3d (ν : Fin 3 → ℕ) (γ : ℝ) (h�
   exact MeasureTheory.Integrable.fintype_prod (μ := fun _ => volume)
     (fun i => integrable_abs_pow_mul_exp_1d (ν i) γ hγ)
 
+/-- Elementary sup bound: `|x|^k · exp(-γx²) ≤ exp(k²/(4γ))`, from `|x|^k ≤ exp(k|x|)`
+(using `u ≤ e^u`) and completing the square in the exponent. -/
+private lemma abs_pow_mul_exp_le (k : ℕ) (γ : ℝ) (hγ : 0 < γ) (x : ℝ) :
+    |x| ^ k * Real.exp (-γ * x ^ 2) ≤ Real.exp ((k : ℝ) ^ 2 / (4 * γ)) := by
+  have h1 : |x| ^ k ≤ Real.exp ((k : ℝ) * |x|) := by
+    have h : |x| ≤ Real.exp |x| := by
+      have h0 := add_one_le_exp |x|
+      have : 0 ≤ |x| := abs_nonneg x
+      linarith
+    calc |x| ^ k ≤ (Real.exp |x|) ^ k := pow_le_pow_left₀ (abs_nonneg _) h _
+      _ = Real.exp ((k : ℝ) * |x|) := by
+          rw [← Real.exp_nat_mul]
+  have h2 : (k : ℝ) * |x| - γ * x ^ 2 ≤ (k : ℝ) ^ 2 / (4 * γ) := by
+    have hsq : (0:ℝ) ≤ γ * (|x| - (k : ℝ) / (2 * γ)) ^ 2 := by positivity
+    have hsq_abs : x ^ 2 = |x| ^ 2 := by rw [sq_abs]
+    have hexp : γ * (|x| - (k : ℝ) / (2 * γ)) ^ 2 =
+        γ * |x| ^ 2 - (k : ℝ) * |x| + (k : ℝ) ^ 2 / (4 * γ) := by
+      field_simp [hγ.ne']; ring
+    rw [hsq_abs]
+    linarith
+  calc |x| ^ k * Real.exp (-γ * x ^ 2)
+      ≤ Real.exp ((k : ℝ) * |x|) * Real.exp (-γ * x ^ 2) :=
+        mul_le_mul_of_nonneg_right h1 (Real.exp_nonneg _)
+    _ = Real.exp ((k : ℝ) * |x| - γ * x ^ 2) := by
+        rw [← Real.exp_add]; congr 1; ring
+    _ ≤ Real.exp ((k : ℝ) ^ 2 / (4 * γ)) := Real.exp_le_exp.mpr h2
+
+/-- The 3D polynomial-Gaussian is bounded by the explicit constant `∏ᵢ exp((νᵢ)²/(4γ))`. -/
+private lemma poly_gauss_le (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) (r : ℝ³) :
+    (∏ i : Fin 3, |r i| ^ ν i) * Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2) ≤
+      ∏ i : Fin 3, Real.exp ((ν i : ℝ) ^ 2 / (4 * γ)) := by
+  have h_eq : (∏ i : Fin 3, |r i| ^ ν i) * Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2) =
+      ∏ i : Fin 3, (|r i| ^ ν i * Real.exp (-γ * (r i) ^ 2)) := by
+    rw [show -γ * ∑ i : Fin 3, (r i) ^ 2 = ∑ i : Fin 3, -γ * (r i) ^ 2 by simp [Finset.mul_sum],
+      Real.exp_sum, ← Finset.prod_mul_distrib]
+  rw [h_eq]
+  exact Finset.prod_le_prod (fun i _ => by positivity)
+    (fun i _ => abs_pow_mul_exp_le (ν i) γ hγ (r i))
+
+/-- The shifted 3D Gaussian integral `∫ exp(-t²‖r-D‖²) dr = (√(π/t²))³` for `0 < t`. -/
+private lemma integral_exp_sq_shift (t : ℝ) (_ht : 0 < t) (D : ℝ³) :
+    (∫ r : ℝ³, Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) = (Real.sqrt (π / t ^ 2)) ^ 3 := by
+  calc (∫ r : ℝ³, Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2))
+      = ∫ r : ℝ³, ∏ i, Real.exp (-t ^ 2 * (r i - D i) ^ 2) := by
+        refine integral_congr_ae ?_; filter_upwards with r
+        rw [Finset.mul_sum, ← Real.exp_sum]
+    _ = ∏ i : Fin 3, (∫ x : ℝ, Real.exp (-t ^ 2 * (x - D i) ^ 2)) :=
+        integral_fintype_prod_volume_eq_prod (fun i x => Real.exp (-t ^ 2 * (x - D i) ^ 2))
+    _ = ∏ _i : Fin 3, (∫ x : ℝ, Real.exp (-t ^ 2 * x ^ 2)) := by
+        refine Finset.prod_congr rfl (fun i _ => ?_)
+        exact integral_sub_right_eq_self (μ := (volume : Measure ℝ))
+          (fun x => Real.exp (-t ^ 2 * x ^ 2)) (D i)
+    _ = (∫ x : ℝ, Real.exp (-t ^ 2 * x ^ 2)) ^ 3 := by
+        simp [Finset.prod_const, Fintype.card_fin]
+    _ = (Real.sqrt (π / t ^ 2)) ^ 3 := by
+        rw [integral_gaussian (t ^ 2)]
+
+/-- The shifted 3D Gaussian `exp(-t²‖r-D‖²)` is integrable for `0 < t`. -/
+private lemma integrable_exp_sq_shift (t : ℝ) (ht : 0 < t) (D : ℝ³) :
+    Integrable (fun r : ℝ³ => Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) volume := by
+  have h_eq : (fun r : ℝ³ => Real.exp (-t ^ 2 * ∑ i, (r i - D i) ^ 2)) =
+      fun r : ℝ³ => ∏ i, Real.exp (-t ^ 2 * (r i - D i) ^ 2) := by
+    funext r; rw [Finset.mul_sum, ← Real.exp_sum]
+  rw [h_eq]
+  exact MeasureTheory.Integrable.fintype_prod (μ := fun _ => volume)
+    (fun i => (integrable_exp_neg_mul_sq (by positivity : (0:ℝ) < t ^ 2)).comp_sub_right (D i))
+
+/-- `(√(π/t²))³ = π^(3/2) · t^(-3)` for `0 < t` (rpow form, for integrability bounds). -/
+private lemma sqrt_pi_div_sq_cube (t : ℝ) (ht : 0 < t) :
+    (Real.sqrt (π / t ^ 2)) ^ 3 = π ^ ((3 : ℝ) / 2) * t ^ (-(3 : ℝ)) := by
+  have h_sqrt_pi : (Real.sqrt π) ^ 3 = π ^ ((3 : ℝ) / 2) := by
+    rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast (π ^ ((1 : ℝ) / 2)) 3,
+      ← Real.rpow_mul Real.pi_nonneg]
+    norm_num
+  rw [Real.sqrt_div Real.pi_nonneg, Real.sqrt_sq ht.le, div_pow, h_sqrt_pi,
+    show t ^ 3 = t ^ (3 : ℝ) by rw [← Real.rpow_natCast]; norm_num,
+    div_eq_mul_inv, ← Real.rpow_neg ht.le]
+
 /-- Joint integrability of the polynomial–Gaussian–Coulomb integrand on `ℝ³ × Ioi 0`:
   `(r, t) ↦ ∏ᵢ|rᵢ|^νᵢ · exp(-γ‖r‖²) · 1_{t>0}·exp(-‖r-D‖²t²)`
-is integrable for the product measure. This is the Tonelli prerequisite for the Fubini swaps
-of the moment recurrences. The inner `r`-integral is bounded by splitting `ℝ³` into the unit
-box around `D` (where the `t`-Gaussian localizes, contributing `min (volume B) (π/t²)^{3/2}`)
-and its complement (where `exp(-t²‖r-D‖²) ≤ exp(-t²)`). -/
+is integrable for the product measure. Tonelli with the `t`-integral outer: the inner
+`r`-integral is bounded by `∫g` near `t = 0` and by `C·(π/t²)^{3/2}` for `t ≥ 1` (since the
+polynomial-Gaussian is bounded), both integrable over their domains. -/
 private lemma integrable_prod_poly_gaussian_coulomb (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) (D : ℝ³) :
     Integrable (Function.uncurry (fun (r : ℝ³) (t : ℝ) =>
       (∏ i : Fin 3, |r i| ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
         ((Ioi (0 : ℝ)).indicator
           (fun t' : ℝ => Real.exp (-(∑ i, (r i - D i) ^ 2) * t' ^ 2)) t)))
       (volume.prod volume) := by
-  sorry
+  set g : ℝ³ → ℝ := fun r => (∏ i : Fin 3, |r i| ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2)
+    with hg_def
+  set S : ℝ³ → ℝ := fun r => ∑ i, (r i - D i) ^ 2 with hS_def
+  set C₀ : ℝ := ∏ i : Fin 3, Real.exp ((ν i : ℝ) ^ 2 / (4 * γ)) with hC₀_def
+  have hC₀_nn : 0 ≤ C₀ := by dsimp [C₀]; positivity
+  have hg_le : ∀ r, g r ≤ C₀ := fun r => poly_gauss_le ν γ hγ r
+  have hg_int : Integrable g volume := integrable_poly_abs_mul_exp_3d ν γ hγ
+  have hg_nn : ∀ r, 0 ≤ g r := fun r => by dsimp [g]; positivity
+  set f : ℝ³ × ℝ → ℝ := Function.uncurry (fun (r : ℝ³) (t : ℝ) =>
+    g r * ((Ioi (0 : ℝ)).indicator (fun t' : ℝ => Real.exp (-(S r) * t' ^ 2)) t)) with hf_def
+  change Integrable f (volume.prod volume)
+  have hf_eq : f = ({p : ℝ³ × ℝ | p.2 ∈ Ioi (0 : ℝ)}).indicator
+      (fun p => g p.1 * Real.exp (-(S p.1) * p.2 ^ 2)) := by
+    funext p
+    rcases p with ⟨r, t⟩
+    by_cases ht : (0:ℝ) < t
+    · simp only [hf_def, Function.uncurry_apply_pair, Set.indicator_apply, mem_ofPred_eq,
+        mem_Ioi, ht, if_true]
+    · simp only [hf_def, Function.uncurry_apply_pair, Set.indicator_apply, mem_ofPred_eq,
+        mem_Ioi, ht, if_false, mul_zero]
+  have hf_meas : Measurable f := by
+    rw [hf_eq]
+    exact Measurable.indicator (by fun_prop) (measurable_snd measurableSet_Ioi)
+  have hf_nonneg : ∀ p, 0 ≤ f p := by
+    intro p
+    rw [hf_eq]
+    by_cases ht : p ∈ {q : ℝ³ × ℝ | q.2 ∈ Ioi (0 : ℝ)}
+    · rw [Set.indicator_of_mem ht]; positivity
+    · rw [Set.indicator_of_notMem ht]
+  refine ⟨hf_meas.aestronglyMeasurable, ?_⟩
+  rw [hasFiniteIntegral_iff_ofReal (Filter.Eventually.of_forall hf_nonneg)]
+  have h_aemeas : AEMeasurable (fun p => ENNReal.ofReal (f p)) (volume.prod volume) :=
+    (ENNReal.continuous_ofReal.measurable.comp hf_meas).aemeasurable
+  -- Tonelli with `t` outer; the inner `r`-lintegral as a function of `t`.
+  rw [lintegral_prod_symm _ h_aemeas]
+  set inner : ℝ → ENNReal := fun t =>
+    (Ioi (0 : ℝ)).indicator (fun t => ∫⁻ r, ENNReal.ofReal (g r * Real.exp (-t ^ 2 * S r)))
+      t with hinner_def
+  have h_inner_eq : ∀ t, (∫⁻ r, ENNReal.ofReal (f (r, t))) = inner t := by
+    intro t
+    by_cases ht : t ∈ Ioi (0 : ℝ)
+    · simp only [hinner_def, Set.indicator_of_mem ht]
+      refine lintegral_congr (fun r => ?_)
+      have h1 : f (r, t) = g r * Real.exp (-t ^ 2 * S r) := by
+        simp only [hf_def, Function.uncurry_apply_pair, Set.indicator_of_mem ht]
+        ring_nf
+      rw [h1]
+    · simp only [hinner_def, Set.indicator_of_notMem ht]
+      have h1 : ∀ r, f (r, t) = 0 := fun r => by
+        simp only [hf_def, Function.uncurry_apply_pair, Set.indicator_of_notMem ht, mul_zero]
+      simp only [h1, ENNReal.ofReal_zero, lintegral_zero]
+  rw [show (∫⁻ t, ∫⁻ r, ENNReal.ofReal (f (r, t)) ∂volume) = ∫⁻ t, inner t from
+    lintegral_congr (fun t => h_inner_eq t)]
+  -- Split the `t`-domain: `Ioi 0 = Ioc 0 1 ∪ Ioi 1`.
+  have h_split : (∫⁻ t, inner t ∂volume) =
+      (∫⁻ t in Ioc (0:ℝ) 1, inner t) + (∫⁻ t in Ioi (1:ℝ), inner t) := by
+    have h0 : (∫⁻ t, inner t ∂volume) = ∫⁻ t in Ioi (0:ℝ), inner t := by
+      rw [← lintegral_indicator measurableSet_Ioi]
+      refine lintegral_congr (fun t => ?_)
+      by_cases ht : t ∈ Ioi (0 : ℝ)
+      · rw [Set.indicator_of_mem ht]
+      · rw [Set.indicator_of_notMem ht]
+        simp only [hinner_def, Set.indicator_of_notMem ht]
+    rw [h0, show Ioi (0:ℝ) = Ioc (0:ℝ) 1 ∪ Ioi (1:ℝ) from
+      (Ioc_union_Ioi_eq_Ioi (le_of_lt (by norm_num : (0:ℝ) < 1))).symm]
+    exact lintegral_union measurableSet_Ioi (Set.disjoint_left.mpr
+      (fun x hx1 hx2 => absurd (mem_Ioi.mp hx2) (not_lt.mpr (mem_Ioc.mp hx1).2)))
+  rw [h_split]
+  refine ENNReal.add_lt_top.mpr ⟨?_, ?_⟩
+  · -- Bound A: on `Ioc 0 1`, `inner t ≤ ofReal (∫ g)`, a finite constant.
+    have hA : (∫⁻ t in Ioc (0:ℝ) 1, inner t) ≤ ENNReal.ofReal (∫ r, g r) := by
+      calc (∫⁻ t in Ioc (0:ℝ) 1, inner t)
+          ≤ ∫⁻ t in Ioc (0:ℝ) 1, ENNReal.ofReal (∫ r, g r) := by
+            refine lintegral_mono_ae ((ae_restrict_iff' measurableSet_Ioc).mpr ?_)
+            refine Filter.Eventually.of_forall (fun t ht => ?_)
+            simp only [hinner_def, Set.indicator_of_mem (show t ∈ Ioi (0:ℝ) from ht.1)]
+            have h_le : (∫⁻ r, ENNReal.ofReal (g r * Real.exp (-t ^ 2 * S r))) ≤
+                ∫⁻ r, ENNReal.ofReal (g r) := by
+              refine lintegral_mono (fun r => ?_)
+              refine ENNReal.ofReal_le_ofReal ?_
+              have h_exp_le : Real.exp (-t ^ 2 * S r) ≤ 1 := by
+                apply Real.exp_le_one_iff.mpr
+                have hS_nn : 0 ≤ S r := by
+                  dsimp [S]; exact Finset.sum_nonneg (fun _ _ => sq_nonneg _)
+                exact mul_nonpos_of_nonpos_of_nonneg (by linarith [sq_nonneg t]) hS_nn
+              calc g r * Real.exp (-t ^ 2 * S r) ≤ g r * 1 :=
+                    mul_le_mul_of_nonneg_left h_exp_le (hg_nn r)
+                _ = g r := mul_one _
+            exact h_le.trans
+              (ofReal_integral_eq_lintegral_ofReal hg_int
+                (Filter.Eventually.of_forall hg_nn)).symm.le
+      _ = ENNReal.ofReal (∫ r, g r) * volume (Ioc (0:ℝ) 1) := by
+          rw [lintegral_const, Measure.restrict_apply_univ]
+      _ = ENNReal.ofReal (∫ r, g r) := by
+          rw [Real.volume_Ioc, sub_zero, ENNReal.ofReal_one, mul_one]
+    exact hA.trans_lt ENNReal.ofReal_lt_top
+  · -- Bound B: on `Ioi 1`, `inner t ≤ ofReal (C₀·π^(3/2)·t^(-3))`, integrable there.
+    have hB_le : (∫⁻ t in Ioi (1:ℝ), inner t) ≤
+        ∫⁻ t in Ioi (1:ℝ), ENNReal.ofReal (C₀ * π ^ ((3 : ℝ) / 2) * t ^ (-(3 : ℝ))) := by
+      refine lintegral_mono_ae ((ae_restrict_iff' measurableSet_Ioi).mpr ?_)
+      refine Filter.Eventually.of_forall (fun t ht => ?_)
+      have ht1 : 0 < t := by linarith [mem_Ioi.mp ht]
+      simp only [hinner_def, Set.indicator_of_mem (show t ∈ Ioi (0:ℝ) from ht1)]
+      calc (∫⁻ r, ENNReal.ofReal (g r * Real.exp (-t ^ 2 * S r)))
+          ≤ ∫⁻ r, ENNReal.ofReal (C₀ * Real.exp (-t ^ 2 * S r)) := by
+            refine lintegral_mono (fun r => ?_)
+            exact ENNReal.ofReal_le_ofReal
+              (mul_le_mul_of_nonneg_right (hg_le r) (Real.exp_nonneg _))
+        _ = ENNReal.ofReal (∫ r, C₀ * Real.exp (-t ^ 2 * S r)) :=
+            (ofReal_integral_eq_lintegral_ofReal
+              ((integrable_exp_sq_shift t ht1 D).const_mul C₀)
+              (Filter.Eventually.of_forall (fun r => by positivity))).symm
+        _ = ENNReal.ofReal (C₀ * (∫ r, Real.exp (-t ^ 2 * S r))) := by
+            rw [integral_const_mul]
+        _ = ENNReal.ofReal (C₀ * (Real.sqrt (π / t ^ 2)) ^ 3) := by
+            rw [show (∫ r, Real.exp (-t ^ 2 * S r)) = (Real.sqrt (π / t ^ 2)) ^ 3 from
+              integral_exp_sq_shift t ht1 D]
+        _ = ENNReal.ofReal (C₀ * π ^ ((3 : ℝ) / 2) * t ^ (-(3 : ℝ))) := by
+            rw [sqrt_pi_div_sq_cube t ht1]; congr 1; ring
+    have hB_fin : (∫⁻ t in Ioi (1:ℝ),
+        ENNReal.ofReal (C₀ * π ^ ((3 : ℝ) / 2) * t ^ (-(3 : ℝ)))) < ⊤ := by
+      have h_int : IntegrableOn (fun t : ℝ => C₀ * π ^ ((3 : ℝ) / 2) * t ^ (-(3 : ℝ)))
+          (Ioi (1:ℝ)) volume :=
+        (integrableOn_Ioi_rpow_of_lt (by norm_num : (-(3 : ℝ)) < -1)
+          (by norm_num : (0:ℝ) < 1)).const_mul _
+      have h_nn : (0 : ℝ → ℝ) ≤ᵐ[volume.restrict (Ioi (1:ℝ))]
+          (fun t : ℝ => C₀ * π ^ ((3 : ℝ) / 2) * t ^ (-(3 : ℝ))) := by
+        refine (ae_restrict_iff' measurableSet_Ioi).mpr ?_
+        refine Filter.Eventually.of_forall (fun t ht => ?_)
+        have ht0 : (0:ℝ) ≤ t := by linarith [mem_Ioi.mp ht]
+        exact mul_nonneg (mul_nonneg hC₀_nn (Real.rpow_nonneg Real.pi_pos.le _))
+          (Real.rpow_nonneg ht0 _)
+      rw [← hasFiniteIntegral_iff_ofReal h_nn]
+      exact h_int.hasFiniteIntegral
+    exact hB_le.trans_lt hB_fin
 
 /-- Base case of the Coulomb moment: the s-type (zero-moment) identity `integral_exp_neg_mul_sq_coulomb`. -/
 lemma coulombMomentν_zero (γ : ℝ) (hγ : 0 < γ) (D : ℝ³) :
