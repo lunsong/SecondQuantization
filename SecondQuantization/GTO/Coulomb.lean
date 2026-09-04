@@ -1912,6 +1912,945 @@ private lemma integrable_prod_poly_gaussian_coulomb (ν : Fin 3 → ℕ) (γ : �
       exact h_int.hasFiniteIntegral
     exact hB_le.trans_lt hB_fin
 
+
+/-! ### The 1D moments `m₁D` and the transfer recurrence -/
+
+/-- The 1D moment `m₁D k γ t d = ∫ x^k · exp(-γx² - t²(x-d)²) dx`. -/
+private noncomputable def m₁D (k : ℕ) (γ t d : ℝ) : ℝ :=
+  ∫ x : ℝ, x ^ k * Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2)
+
+/-- The 1D moment integrand is integrable for `0 < γ`. -/
+private lemma integrable_pow_mul_exp_sub_sq (k : ℕ) (γ : ℝ) (hγ : 0 < γ) (t d : ℝ) :
+    Integrable (fun x : ℝ => x ^ k * Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2)) volume := by
+  refine (integrable_abs_pow_mul_exp_1d k γ hγ).mono' (by fun_prop) ?_
+  refine Filter.Eventually.of_forall (fun x => ?_)
+  rw [Real.norm_eq_abs]
+  have h2 : Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2) ≤ Real.exp (-γ * x ^ 2) := by
+    apply Real.exp_le_exp.mpr
+    have : 0 ≤ t ^ 2 * (x - d) ^ 2 := by positivity
+    linarith
+  rw [abs_mul, abs_of_nonneg (Real.exp_nonneg _), abs_pow]
+  exact mul_le_mul_of_nonneg_left h2 (pow_nonneg (abs_nonneg x) k)
+
+/-- Transfer recurrence for the 1D moments. -/
+private lemma m₁D_succ (k : ℕ) (γ : ℝ) (hγ : 0 < γ) (t d : ℝ) :
+    m₁D (k + 1) γ t d =
+      (t ^ 2 * d / (γ + t ^ 2)) * m₁D k γ t d +
+        (k : ℝ) / (2 * (γ + t ^ 2)) * m₁D (k - 1) γ t d := by
+  have ha : (0:ℝ) < γ + t ^ 2 := by nlinarith [hγ, sq_nonneg t]
+  have ha_ne : γ + t ^ 2 ≠ 0 := ha.ne'
+  -- Derivative of the exponentiated quadratic.
+  have he_deriv : ∀ x : ℝ, HasDerivAt
+      (fun y : ℝ => Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))
+      ((-2 * (γ + t ^ 2) * x + 2 * t ^ 2 * d) *
+        Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2)) x := by
+    intro x
+    have hq : HasDerivAt (fun y : ℝ => -γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)
+        (-2 * γ * x - 2 * t ^ 2 * (x - d)) x := by
+      have hA : HasDerivAt (fun y : ℝ => y ^ 2) (2 * x ^ (2 - 1)) x := hasDerivAt_pow 2 x
+      have hB : HasDerivAt (fun y : ℝ => (y - d) ^ 2) (2 * (x - d) ^ (2 - 1) * 1) x :=
+        ((hasDerivAt_id x).sub_const d).pow 2
+      refine ((hA.const_mul (-γ)).sub (hB.const_mul (t ^ 2))).congr_deriv ?_
+      simp only [mul_one]; ring
+    refine hq.exp.congr_deriv ?_
+    ring
+  -- Integration by parts: `∫ x^k · (exp∘q)' = -k ∫ x^(k-1) · exp∘q`.
+  have h_ibp : (∫ x : ℝ, x ^ k *
+        ((-2 * (γ + t ^ 2) * x + 2 * t ^ 2 * d) *
+          Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))) =
+      -(k : ℝ) * m₁D (k - 1) γ t d := by
+    have hu : ∀ x : ℝ, HasDerivAt (fun y : ℝ => y ^ k) ((k : ℝ) * x ^ (k - 1)) x :=
+      fun x => hasDerivAt_pow k x
+    have hu'v : Integrable
+        ((fun x : ℝ => (k : ℝ) * x ^ (k - 1)) *
+          (fun y : ℝ => Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))) volume := by
+      refine ((integrable_pow_mul_exp_sub_sq (k - 1) γ hγ t d).const_mul (k : ℝ)).congr ?_
+      filter_upwards with x; simp only [Pi.mul_apply]; ring
+    have huv : Integrable
+        ((fun x : ℝ => x ^ k) *
+          (fun y : ℝ => Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))) volume := by
+      refine (integrable_pow_mul_exp_sub_sq k γ hγ t d).congr ?_
+      filter_upwards with x; simp only [Pi.mul_apply]
+    have huv' : Integrable
+        ((fun x : ℝ => x ^ k) *
+          (fun x : ℝ => (-2 * (γ + t ^ 2) * x + 2 * t ^ 2 * d) *
+            Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))) volume := by
+      have h1 := (integrable_pow_mul_exp_sub_sq (k + 1) γ hγ t d).const_mul (-2 * (γ + t ^ 2))
+      have h2 := (integrable_pow_mul_exp_sub_sq k γ hγ t d).const_mul (2 * t ^ 2 * d)
+      refine (h1.add h2).congr ?_
+      filter_upwards with x; simp only [Pi.mul_apply, Pi.add_apply]; ring
+    rw [integral_mul_deriv_eq_deriv_mul_of_integrable
+      (u := fun x : ℝ => x ^ k) (u' := fun x : ℝ => (k : ℝ) * x ^ (k - 1))
+      (v := fun y : ℝ => Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))
+      (v' := fun x : ℝ => (-2 * (γ + t ^ 2) * x + 2 * t ^ 2 * d) *
+        Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))
+      (fun x _ => hu x) (fun x _ => he_deriv x) huv' hu'v huv]
+    dsimp [m₁D]
+    rw [← integral_neg, ← integral_const_mul]
+    refine integral_congr_ae ?_
+    filter_upwards with x; ring
+  -- Assemble.
+  have h_int1 : Integrable (fun x : ℝ => x ^ k *
+      Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2)) volume :=
+    integrable_pow_mul_exp_sub_sq k γ hγ t d
+  have h_int2 : Integrable (fun x : ℝ => x ^ k *
+      ((-2 * (γ + t ^ 2) * x + 2 * t ^ 2 * d) *
+        Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))) volume := by
+    have h1 := (integrable_pow_mul_exp_sub_sq (k + 1) γ hγ t d).const_mul (-2 * (γ + t ^ 2))
+    have h2 := (integrable_pow_mul_exp_sub_sq k γ hγ t d).const_mul (2 * t ^ 2 * d)
+    refine (h1.add h2).congr ?_
+    filter_upwards with x; simp only [Pi.add_apply]; ring
+  have h_pw : ∀ x : ℝ, x ^ (k + 1) * Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2) =
+      ((2 * t ^ 2 * d) / (2 * (γ + t ^ 2))) * (x ^ k *
+          Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2)) -
+        (1 / (2 * (γ + t ^ 2))) * (x ^ k * ((-2 * (γ + t ^ 2) * x + 2 * t ^ 2 * d) *
+          Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))) := by
+    intro x
+    field_simp [ha_ne]
+    ring
+  calc m₁D (k + 1) γ t d
+      = ∫ x : ℝ, ((2 * t ^ 2 * d) / (2 * (γ + t ^ 2))) * (x ^ k *
+            Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2)) -
+          (1 / (2 * (γ + t ^ 2))) * (x ^ k * ((-2 * (γ + t ^ 2) * x + 2 * t ^ 2 * d) *
+            Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))) := by
+        dsimp [m₁D]
+        refine integral_congr_ae ?_
+        filter_upwards with x
+        rw [h_pw x]
+    _ = ((2 * t ^ 2 * d) / (2 * (γ + t ^ 2))) * m₁D k γ t d -
+          (1 / (2 * (γ + t ^ 2))) * (∫ x : ℝ, x ^ k *
+            ((-2 * (γ + t ^ 2) * x + 2 * t ^ 2 * d) *
+              Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))) := by
+        rw [integral_sub (h_int1.const_mul _) (h_int2.const_mul _), integral_const_mul,
+          integral_const_mul]
+        congr 1
+    _ = (t ^ 2 * d / (γ + t ^ 2)) * m₁D k γ t d +
+          (k : ℝ) / (2 * (γ + t ^ 2)) * m₁D (k - 1) γ t d := by
+        rw [h_ibp]
+        field_simp [ha_ne]
+        try ring
+
+/-! ### Regularity of the 1D moments -/
+
+/-- `m₁D k γ t d` is continuous in `t` (dominated by `|y|^k exp(-γy²)`), giving measurability
+of the `t`-integrands in the moment representations. -/
+private lemma m₁D_continuous_t (k : ℕ) (γ : ℝ) (hγ : 0 < γ) (d : ℝ) :
+    Continuous (fun t => m₁D k γ t d) := by
+  have h := continuous_of_dominated
+    (F := fun t y : ℝ => y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))
+    (bound := fun y : ℝ => |y| ^ k * Real.exp (-γ * y ^ 2))
+    (μ := (volume : Measure ℝ)) ?_ ?_ (integrable_abs_pow_mul_exp_1d k γ hγ) ?_
+  · exact h
+  · intro t
+    exact (by fun_prop : Continuous fun y : ℝ => y ^ k *
+      Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)).aestronglyMeasurable
+  · intro t
+    refine Filter.Eventually.of_forall (fun y => ?_)
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (Real.exp_nonneg _), abs_pow]
+    have h2 : Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2) ≤ Real.exp (-γ * y ^ 2) := by
+      apply Real.exp_le_exp.mpr
+      have : 0 ≤ t ^ 2 * (y - d) ^ 2 := by positivity
+      linarith
+    exact mul_le_mul_of_nonneg_left h2 (pow_nonneg (abs_nonneg y) k)
+  · refine Filter.Eventually.of_forall (fun y => ?_)
+    fun_prop
+
+/-- The `d`-derivative of `m₁D`: `∂_d m₁D k γ t d = 2t²·(m₁D (k+1) γ t d - d·m₁D k γ t d)`,
+from `∂_d exp(-t²(y-d)²) = 2t²(y-d)·exp(-t²(y-d)²)` under the integral sign (dominated by
+`2t²(|y|^{k+1} + (|d|+1)|y|^k)·exp(-γy²)` on `ball d 1`). -/
+private lemma hasDerivAt_m₁D_d (k : ℕ) (γ : ℝ) (hγ : 0 < γ) (t d : ℝ) :
+    HasDerivAt (fun d' => m₁D k γ t d')
+      (2 * t ^ 2 * (m₁D (k + 1) γ t d - d * m₁D k γ t d)) d := by
+  have key := (hasDerivAt_integral_of_dominated_loc_of_deriv_le
+    (μ := (volume : Measure ℝ)) (x₀ := d) (s := Metric.ball d 1)
+    (F := fun d' y : ℝ => y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d') ^ 2))
+    (F' := fun d' y : ℝ => y ^ k * (2 * t ^ 2 * (y - d')) *
+      Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d') ^ 2))
+    (bound := fun y : ℝ => 2 * t ^ 2 * (|y| ^ (k + 1) + (|d| + 1) * |y| ^ k) *
+      Real.exp (-γ * y ^ 2))
+    (Metric.ball_mem_nhds d one_pos) ?_ ?_ ?_ ?_ ?_ ?_).2
+  · -- Reduce the `F'`-integral to the `m₁D` form.
+    have key2 : HasDerivAt (fun d' => m₁D k γ t d') (∫ y : ℝ, y ^ k * (2 * t ^ 2 * (y - d)) *
+        Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) d := key
+    have h_eq : (∫ y : ℝ, y ^ k * (2 * t ^ 2 * (y - d)) *
+        Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) =
+        2 * t ^ 2 * (m₁D (k + 1) γ t d - d * m₁D k γ t d) := by
+      have h1 := integrable_pow_mul_exp_sub_sq (k + 1) γ hγ t d
+      have h2 := integrable_pow_mul_exp_sub_sq k γ hγ t d
+      have h2d : Integrable (fun y : ℝ => (d * y ^ k) *
+          Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) volume := by
+        refine (h2.const_mul d).congr ?_
+        filter_upwards with y; ring
+      calc (∫ y : ℝ, y ^ k * (2 * t ^ 2 * (y - d)) *
+              Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))
+          = (2 * t ^ 2) * (∫ y : ℝ, (y ^ (k + 1) - d * y ^ k) *
+              Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) := by
+            rw [← integral_const_mul]
+            refine integral_congr_ae ?_
+            filter_upwards with y; ring
+        _ = (2 * t ^ 2) * ((∫ y : ℝ, y ^ (k + 1) *
+                Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) -
+              (∫ y : ℝ, (d * y ^ k) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))) := by
+            rw [show (∫ y : ℝ, (y ^ (k + 1) - d * y ^ k) *
+                  Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) =
+                (∫ y : ℝ, y ^ (k + 1) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2) -
+                  (d * y ^ k) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) by
+              refine integral_congr_ae ?_; filter_upwards with y; ring,
+              integral_sub h1 h2d]
+        _ = (2 * t ^ 2) * (m₁D (k + 1) γ t d - d * m₁D k γ t d) := by
+            rw [show (∫ y : ℝ, (d * y ^ k) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) =
+                d * (∫ y : ℝ, y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) by
+              rw [show (∫ y : ℝ, (d * y ^ k) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) =
+                  (∫ y : ℝ, d * (y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))) by
+                refine integral_congr_ae ?_; filter_upwards with y; ring,
+                integral_const_mul]]
+            dsimp [m₁D]
+    rw [h_eq] at key2
+    exact key2
+  · -- `hF_meas`
+    refine Filter.Eventually.of_forall (fun d' => ?_)
+    exact (by fun_prop : Continuous fun y : ℝ => y ^ k *
+      Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d') ^ 2)).aestronglyMeasurable
+  · -- `hF_int`
+    exact integrable_pow_mul_exp_sub_sq k γ hγ t d
+  · -- `hF'_meas`
+    exact (by fun_prop : Continuous fun y : ℝ => y ^ k * (2 * t ^ 2 * (y - d)) *
+      Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)).aestronglyMeasurable
+  · -- `h_bound`
+    refine Filter.Eventually.of_forall (fun y d' hd' => ?_)
+    have hd'abs : |d'| ≤ |d| + 1 := by
+      have := Metric.mem_ball.mp hd'
+      rw [Real.dist_eq] at this
+      calc |d'| = |d' - d + d| := by congr 1; ring
+        _ ≤ |d' - d| + |d| := abs_add_le _ _
+        _ ≤ 1 + |d| := by linarith [this.le]
+        _ = |d| + 1 := by ring
+    have h_exp_le : Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d') ^ 2) ≤ Real.exp (-γ * y ^ 2) := by
+      apply Real.exp_le_exp.mpr
+      have : 0 ≤ t ^ 2 * (y - d') ^ 2 := by positivity
+      linarith
+    rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_nonneg (Real.exp_nonneg _), abs_pow]
+    calc |y| ^ k * |(2 * t ^ 2 * (y - d'))| * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d') ^ 2)
+        ≤ |y| ^ k * (2 * t ^ 2 * (|y| + (|d| + 1))) * Real.exp (-γ * y ^ 2) := by
+          have h1 : |(2 * t ^ 2 * (y - d'))| = 2 * t ^ 2 * |y - d'| := by
+            rw [abs_mul, abs_of_nonneg (by positivity : (0:ℝ) ≤ 2 * t ^ 2)]
+          have h2 : |y - d'| ≤ |y| + |d'| := by
+            simpa [sub_eq_add_neg, abs_neg] using abs_add_le y (-d')
+          have h3 : 2 * t ^ 2 * |y - d'| ≤ 2 * t ^ 2 * (|y| + (|d| + 1)) := by
+            apply mul_le_mul_of_nonneg_left _ (by positivity : (0:ℝ) ≤ 2 * t ^ 2)
+            exact h2.trans (by linarith [abs_nonneg y] : |y| + |d'| ≤ |y| + (|d| + 1))
+          rw [h1]
+          exact mul_le_mul (mul_le_mul_of_nonneg_left h3 (pow_nonneg (abs_nonneg y) k))
+            h_exp_le (Real.exp_nonneg _)
+            (mul_nonneg (pow_nonneg (abs_nonneg y) k)
+              (mul_nonneg (by positivity : (0:ℝ) ≤ 2 * t ^ 2)
+                (by positivity : (0:ℝ) ≤ |y| + (|d| + 1))))
+      _ = 2 * t ^ 2 * (|y| ^ (k + 1) + (|d| + 1) * |y| ^ k) * Real.exp (-γ * y ^ 2) := by
+          rw [pow_succ]; ring
+  · -- `bound_integrable`
+    have h1 := (integrable_abs_pow_mul_exp_1d (k + 1) γ hγ).const_mul (2 * t ^ 2)
+    have h2 := ((integrable_abs_pow_mul_exp_1d k γ hγ).const_mul (|d| + 1)).const_mul (2 * t ^ 2)
+    refine (h1.add h2).congr ?_
+    filter_upwards with y
+    simp only [Pi.add_apply]; ring
+  · -- `h_diff`
+    refine Filter.Eventually.of_forall (fun y d' _ => ?_)
+    have hq : HasDerivAt (fun s : ℝ => -γ * y ^ 2 - t ^ 2 * (y - s) ^ 2)
+        (2 * t ^ 2 * (y - d')) d' := by
+      have hs : HasDerivAt (fun s : ℝ => y - s) (-1) d' := by
+        simpa using HasDerivAt.const_sub y (hasDerivAt_id d')
+      refine ((hs.pow 2).const_mul (t ^ 2)).const_sub (-γ * y ^ 2) |>.congr_deriv ?_
+      simp only [Nat.cast_ofNat]; ring
+    refine (hq.exp.const_mul (y ^ k)).congr_deriv ?_
+    ring
+
+/-! ### The moment representation `coulombMomentν = (2/√π) ∫_{t>0} ∏ m₁D` -/
+
+/-- The moment representation: the Coulomb moment factors, coordinatewise, into the 1D
+Gaussian moments `m₁D` integrated against the Coulomb kernel's Gaussian `t`-representation:
+  `coulombMomentν ν γ D = (2/√π) ∫_{t>0} ∏ⱼ m₁D(νⱼ, γ, t, Dⱼ) dt`.
+The swap is Fubini, justified by `integrable_prod_poly_gaussian_coulomb`; the 3D factorization
+is `integral_fintype_prod_volume_eq_prod`. -/
+private lemma coulombMomentν_eq_integral_m₁D (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) (D : ℝ³) :
+    coulombMomentν ν γ D =
+      (2 / Real.sqrt π) * ∫ t in Ioi (0:ℝ), ∏ j : Fin 3, m₁D (ν j) γ t (D j) := by
+  set S : ℝ³ → ℝ := fun r => ∑ i, (r i - D i) ^ 2 with hS_def
+  -- Step 1: replace coulomb by its AE Gaussian representation.
+  have h_coulomb_ae := coulomb_eq_integral_ae D
+  have h_int_ae : (fun r => (∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+        coulomb r D) =ᵐ[volume]
+      fun r => (2 / Real.sqrt π) * ((∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+        (∫ t in Ioi (0:ℝ), Real.exp (-(S r) * t ^ 2))) := by
+    filter_upwards [h_coulomb_ae] with r hr
+    dsimp [S]
+    rw [hr]; ring
+  unfold coulombMomentν
+  rw [integral_congr_ae h_int_ae, integral_const_mul]
+  -- Step 2: Fubini swap (justified by `integrable_prod_poly_gaussian_coulomb`).
+  have h_int_abs := integrable_prod_poly_gaussian_coulomb ν γ hγ D
+  have h_int : Integrable (Function.uncurry (fun (r : ℝ³) (t : ℝ) =>
+      (∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+        ((Ioi (0:ℝ)).indicator (fun t' : ℝ => Real.exp (-(S r) * t' ^ 2)) t)))
+      (volume.prod volume) := by
+    have hmeas : Measurable (Function.uncurry (fun (r : ℝ³) (t : ℝ) =>
+        (∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+          ((Ioi (0:ℝ)).indicator (fun t' : ℝ => Real.exp (-(S r) * t' ^ 2)) t))) := by
+      have h_eq : (Function.uncurry (fun (r : ℝ³) (t : ℝ) =>
+          (∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+            ((Ioi (0:ℝ)).indicator (fun t' : ℝ => Real.exp (-(S r) * t' ^ 2)) t))) =
+          ({p : ℝ³ × ℝ | p.2 ∈ Ioi (0:ℝ)}).indicator (fun p =>
+            (∏ i, (p.1 i) ^ ν i) * Real.exp (-γ * ∑ i, (p.1 i) ^ 2) *
+              Real.exp (-(S p.1) * p.2 ^ 2)) := by
+        funext p
+        rcases p with ⟨r, t⟩
+        by_cases ht : (0:ℝ) < t
+        · simp only [Function.uncurry_apply_pair, Set.indicator_apply, mem_ofPred_eq,
+            mem_Ioi, ht, if_true]
+        · simp only [Function.uncurry_apply_pair, Set.indicator_apply, mem_ofPred_eq,
+            mem_Ioi, ht, if_false, mul_zero]
+      rw [h_eq]
+      exact Measurable.indicator (by fun_prop) (measurable_snd measurableSet_Ioi)
+    refine h_int_abs.mono' hmeas.aestronglyMeasurable ?_
+    refine Filter.Eventually.of_forall (fun p => ?_)
+    rcases p with ⟨r, t⟩
+    simp only [Function.uncurry_apply_pair, Real.norm_eq_abs]
+    by_cases ht : t ∈ Ioi (0:ℝ)
+    · rw [Set.indicator_of_mem ht]
+      have h_norm : |(∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+            Real.exp (-(S r) * t ^ 2)| =
+          (∏ i, |r i| ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+            Real.exp (-(S r) * t ^ 2) := by
+        have hp : (∏ i, |(r i) ^ ν i|) = ∏ i, |r i| ^ ν i := by
+          refine Finset.prod_congr rfl (fun i _ => ?_)
+          rw [abs_pow]
+        rw [abs_mul, abs_mul, abs_of_nonneg (Real.exp_nonneg _),
+          abs_of_nonneg (Real.exp_nonneg _), Finset.abs_prod, hp]
+      exact le_of_eq h_norm
+    · rw [Set.indicator_of_notMem ht, mul_zero, abs_zero]
+      positivity
+  have h_swap : (∫ r : ℝ³, (∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+      (∫ t in Ioi (0:ℝ), Real.exp (-(S r) * t ^ 2))) =
+      (∫ t in Ioi (0:ℝ), (∫ r : ℝ³, (∏ i, (r i) ^ ν i) *
+        Real.exp (-γ * ∑ i, (r i) ^ 2 - t ^ 2 * S r))) := by
+    set f : ℝ³ → ℝ := fun r => (∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) with hf
+    set g : ℝ³ → ℝ → ℝ := fun r t => Real.exp (-(S r) * t ^ 2) with hg
+    calc (∫ r : ℝ³, (∏ i, (r i) ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+          (∫ t in Ioi (0:ℝ), Real.exp (-(S r) * t ^ 2)))
+        = (∫ r : ℝ³, (∫ t : ℝ, f r *
+            ((Ioi (0:ℝ)).indicator (g r) t))) := by
+          refine integral_congr_ae ?_
+          filter_upwards with r
+          rw [(integral_indicator measurableSet_Ioi (μ := volume) (f := g r)).symm,
+            integral_const_mul]
+      _ = (∫ t : ℝ, (∫ r : ℝ³, f r *
+            ((Ioi (0:ℝ)).indicator (g r) t))) :=
+        integral_integral_swap h_int
+      _ = (∫ t : ℝ, ((Ioi (0:ℝ)).indicator (fun _ => (1 : ℝ)) t) *
+            (∫ r : ℝ³, f r * g r t)) := by
+          refine integral_congr_ae ?_
+          filter_upwards with t
+          have h_ind_mul (r : ℝ³) : ((Ioi (0:ℝ)).indicator (g r) t) =
+              ((Ioi (0:ℝ)).indicator (fun _ => (1 : ℝ)) t) * g r t := by
+            by_cases ht : t ∈ Ioi (0:ℝ)
+            · simp [Set.indicator, ht]
+            · simp [Set.indicator, ht]
+          calc (∫ r : ℝ³, f r * ((Ioi (0:ℝ)).indicator (g r) t))
+              = (∫ r : ℝ³, f r * (((Ioi (0:ℝ)).indicator (fun _ => (1 : ℝ)) t) * g r t)) := by
+                refine integral_congr_ae ?_
+                filter_upwards with r
+                rw [h_ind_mul r]
+            _ = (∫ r : ℝ³, ((Ioi (0:ℝ)).indicator (fun _ => (1 : ℝ)) t) * (f r * g r t)) := by
+                refine integral_congr_ae ?_
+                filter_upwards with r; ring
+            _ = ((Ioi (0:ℝ)).indicator (fun _ => (1 : ℝ)) t) *
+                (∫ r : ℝ³, f r * g r t) := by
+                rw [integral_const_mul]
+      _ = (∫ t : ℝ, ((Ioi (0:ℝ)).indicator (fun t' => (∫ r : ℝ³, f r * g r t'))) t) := by
+          refine integral_congr_ae ?_
+          filter_upwards with t
+          simp [Set.indicator, Set.mem_Ioi]
+      _ = (∫ t in Ioi (0:ℝ), (∫ r : ℝ³, f r * g r t)) :=
+        integral_indicator measurableSet_Ioi
+      _ = (∫ t in Ioi (0:ℝ), (∫ r : ℝ³, (∏ i, (r i) ^ ν i) *
+            Real.exp (-γ * ∑ i, (r i) ^ 2 - t ^ 2 * S r))) := by
+          refine setIntegral_congr_ae measurableSet_Ioi ?_
+          filter_upwards with t ht
+          refine integral_congr_ae ?_
+          filter_upwards with r
+          dsimp [f, g]
+          rw [mul_assoc, ← Real.exp_add]
+          ring_nf
+  rw [h_swap]
+  congr 1
+  refine setIntegral_congr_ae measurableSet_Ioi ?_
+  filter_upwards with t _
+  -- Step 3: factor the 3D integral into a product of 1D moments.
+  have h_eq : (fun r : ℝ³ => (∏ i, (r i) ^ ν i) *
+        Real.exp (-γ * ∑ i, (r i) ^ 2 - t ^ 2 * S r)) =
+      fun r : ℝ³ => ∏ j : Fin 3, ((r j) ^ ν j *
+        Real.exp (-γ * (r j) ^ 2 - t ^ 2 * (r j - D j) ^ 2)) := by
+    funext r
+    dsimp [S]
+    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib, Real.exp_sum,
+      ← Finset.prod_mul_distrib]
+  rw [h_eq, integral_fintype_prod_volume_eq_prod
+    (f := fun j y => y ^ ν j * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - D j) ^ 2))]
+  rfl
+
+/-! ### Bounds on `m₁D` -/
+
+/-- The `t`-uniform bound `|m₁D k γ t d| ≤ ∫ |x|^k exp(-γx²)` (dropping the second,
+nonpositive Gaussian factor). -/
+private lemma m₁D_abs_le (k : ℕ) (γ : ℝ) (hγ : 0 < γ) (t d : ℝ) :
+    |m₁D k γ t d| ≤ ∫ x : ℝ, |x| ^ k * Real.exp (-γ * x ^ 2) := by
+  dsimp [m₁D]
+  calc |(∫ x : ℝ, x ^ k * Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))|
+      _ ≤ ∫ x : ℝ, |x ^ k * Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2)| :=
+        by simpa only [Real.norm_eq_abs] using
+          norm_integral_le_integral_norm
+            (fun x : ℝ => x ^ k * Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2))
+      _ ≤ ∫ x : ℝ, |x| ^ k * Real.exp (-γ * x ^ 2) := by
+        refine integral_mono_ae ?_ (integrable_abs_pow_mul_exp_1d k γ hγ) ?_
+        · exact (integrable_pow_mul_exp_sub_sq k γ hγ t d).norm
+        · refine Filter.Eventually.of_forall (fun x => ?_)
+          show |x ^ k * Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2)| ≤
+            |x| ^ k * Real.exp (-γ * x ^ 2)
+          rw [abs_mul, abs_of_nonneg (Real.exp_nonneg _), abs_pow]
+          have h2 : Real.exp (-γ * x ^ 2 - t ^ 2 * (x - d) ^ 2) ≤ Real.exp (-γ * x ^ 2) := by
+            apply Real.exp_le_exp.mpr
+            have : 0 ≤ t ^ 2 * (x - d) ^ 2 := by positivity
+            linarith
+          exact mul_le_mul_of_nonneg_left h2 (pow_nonneg (abs_nonneg x) k)
+
+/-- The `E`-type integrand `(|d|+|z|)^k · exp(-z²)` is integrable (binomial expansion into
+integrable monomials). -/
+private lemma integrable_abs_add_pow_mul_exp (k : ℕ) (d : ℝ) :
+    Integrable (fun z : ℝ => (|d| + |z|) ^ k * Real.exp (-z ^ 2)) volume := by
+  have h_eq : (fun z : ℝ => (|d| + |z|) ^ k * Real.exp (-z ^ 2)) =
+      fun z : ℝ => ∑ j ∈ Finset.range (k + 1),
+        ((k.choose j : ℝ) * |d| ^ j) * (|z| ^ (k - j) * Real.exp (-z ^ 2)) := by
+    funext z
+    rw [add_pow, Finset.sum_mul]
+    refine Finset.sum_congr rfl (fun j hj => ?_)
+    ring
+  rw [h_eq]
+  refine integrable_finsetSum _ (fun j hj => ?_)
+  have h := (integrable_abs_pow_mul_exp_1d (k - j) 1 (by norm_num : (0:ℝ) < 1)).const_mul
+    ((k.choose j : ℝ) * |d| ^ j)
+  refine h.congr ?_
+  filter_upwards with z
+  ring_nf
+
+/-- The `E'`-type integrand `|z| · (|d|+|z|)^k · exp(-z²)` is integrable. -/
+private lemma integrable_abs_mul_abs_add_pow_mul_exp (k : ℕ) (d : ℝ) :
+    Integrable (fun z : ℝ => |z| * (|d| + |z|) ^ k * Real.exp (-z ^ 2)) volume := by
+  have h_eq : (fun z : ℝ => |z| * (|d| + |z|) ^ k * Real.exp (-z ^ 2)) =
+      fun z : ℝ => ∑ j ∈ Finset.range (k + 1),
+        ((k.choose j : ℝ) * |d| ^ j) * (|z| ^ (k - j + 1) * Real.exp (-z ^ 2)) := by
+    funext z
+    rw [add_pow, Finset.mul_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl (fun j hj => ?_)
+    ring
+  rw [h_eq]
+  refine integrable_finsetSum _ (fun j hj => ?_)
+  have h := (integrable_abs_pow_mul_exp_1d (k - j + 1) 1 (by norm_num : (0:ℝ) < 1)).const_mul
+    ((k.choose j : ℝ) * |d| ^ j)
+  refine h.congr ?_
+  filter_upwards with z
+  ring_nf
+
+/-- The `t ≥ 1` decay bound `|m₁D k γ t d| ≤ t⁻¹ · E_k(d)` with
+`E_k(d) = ∫ (|d|+|z|)^k exp(-z²) dz`, from the substitutions `y = w + d`, `z = t·w`. -/
+private lemma m₁D_abs_le_div (k : ℕ) (γ : ℝ) (hγ : 0 < γ) (t d : ℝ) (ht : 1 ≤ t) :
+    |m₁D k γ t d| ≤ t⁻¹ * ∫ z : ℝ, (|d| + |z|) ^ k * Real.exp (-z ^ 2) := by
+  have ht0 : (0:ℝ) < t := by linarith
+  have htne : t ≠ 0 := ht0.ne'
+  have hE := integrable_abs_add_pow_mul_exp k d
+  -- Pointwise bound for the scaled integrand.
+  have hpw : ∀ z : ℝ, ‖(z / t + d) ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)‖ ≤
+      (|d| + |z|) ^ k * Real.exp (-z ^ 2) := by
+    intro z
+    have h1 : |z / t + d| ≤ |d| + |z| := by
+      have hz : |z| / t ≤ |z| := by
+        rw [div_le_iff₀ ht0]
+        calc |z| = |z| * 1 := by rw [mul_one]
+          _ ≤ |z| * t := mul_le_mul_of_nonneg_left ht (abs_nonneg z)
+      calc |z / t + d| ≤ |z / t| + |d| := abs_add_le _ _
+        _ = |z| / t + |d| := by rw [abs_div, abs_of_nonneg ht0.le]
+        _ ≤ |z| + |d| := by linarith [hz]
+        _ = |d| + |z| := add_comm _ _
+    have h2 : Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2) ≤ Real.exp (-z ^ 2) := by
+      apply Real.exp_le_exp.mpr
+      have hγ' : 0 ≤ γ * (z / t + d) ^ 2 := mul_nonneg hγ.le (sq_nonneg _)
+      linarith
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (Real.exp_nonneg _), abs_pow]
+    calc |z / t + d| ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)
+        _ ≤ (|d| + |z|) ^ k * Real.exp (-z ^ 2) := by
+          exact mul_le_mul (pow_le_pow_left₀ (abs_nonneg _) h1 k) h2 (Real.exp_nonneg _)
+            (pow_nonneg (by positivity : (0:ℝ) ≤ |d| + |z|) k)
+  -- Translate to center `d`, then scale by `t`.
+  have h1 : m₁D k γ t d =
+      ∫ y : ℝ, (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2) := by
+    dsimp [m₁D]
+    rw [← integral_add_right_eq_self (μ := (volume : Measure ℝ))
+      (fun y => y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) d]
+    refine integral_congr_ae ?_
+    filter_upwards with y
+    have hy : y + d - d = y := by ring
+    rw [hy]
+  have h2 : (∫ y : ℝ, (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2)) =
+      |t⁻¹| * ∫ z : ℝ, (z / t + d) ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2) := by
+    have hpt : ∀ y : ℝ, (fun z : ℝ => (z / t + d) ^ k *
+          Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)) (t * y) =
+        (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2) := by
+      intro y
+      have hty : t * y / t = y := by field_simp [htne]
+      have hexp : (t * y) ^ 2 = t ^ 2 * y ^ 2 := by ring
+      show (t * y / t + d) ^ k * Real.exp (-γ * (t * y / t + d) ^ 2 - (t * y) ^ 2) =
+        (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2)
+      rw [hty, hexp]
+    rw [show (∫ y : ℝ, (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2)) =
+        (∫ y : ℝ, (fun z : ℝ => (z / t + d) ^ k *
+          Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)) (t * y)) from
+      integral_congr_ae (Filter.Eventually.of_forall (fun y => (hpt y).symm))]
+    exact MeasureTheory.Measure.integral_comp_mul_left
+      (fun z : ℝ => (z / t + d) ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)) t
+  rw [h1, h2, abs_of_pos (by positivity : (0:ℝ) < t⁻¹)]
+  have h3 : |(∫ z : ℝ, (z / t + d) ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))| ≤
+      ∫ z : ℝ, (|d| + |z|) ^ k * Real.exp (-z ^ 2) := by
+    have hF_int : Integrable (fun z : ℝ => (z / t + d) ^ k *
+        Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)) volume :=
+      hE.mono' (by fun_prop) (Filter.Eventually.of_forall hpw)
+    calc |(∫ z : ℝ, (z / t + d) ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))|
+        ≤ ∫ z : ℝ, |(z / t + d) ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)| :=
+          by simpa only [Real.norm_eq_abs] using
+            norm_integral_le_integral_norm
+              (fun z : ℝ => (z / t + d) ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))
+        _ ≤ ∫ z : ℝ, (|d| + |z|) ^ k * Real.exp (-z ^ 2) :=
+          integral_mono_ae hF_int.norm hE (Filter.Eventually.of_forall hpw)
+  rw [abs_mul, abs_of_nonneg (by positivity : (0:ℝ) ≤ t⁻¹)]
+  exact mul_le_mul_of_nonneg_left h3 (by positivity : (0:ℝ) ≤ t⁻¹)
+
+/-- The `t ≥ 1` decay bound `|m₁D (k+1) γ t d - d·m₁D k γ t d| ≤ t⁻² · E'_k(d)` with
+`E'_k(d) = ∫ |z|·(|d|+|z|)^k exp(-z²) dz`: the cancellation `y - d` supplies one extra
+factor of `t⁻¹`. -/
+private lemma m₁D_sub_abs_le_div_sq (k : ℕ) (γ : ℝ) (hγ : 0 < γ) (t d : ℝ) (ht : 1 ≤ t) :
+    |m₁D (k + 1) γ t d - d * m₁D k γ t d| ≤
+      t⁻¹ ^ 2 * ∫ z : ℝ, |z| * (|d| + |z|) ^ k * Real.exp (-z ^ 2) := by
+  have ht0 : (0:ℝ) < t := by linarith
+  have htne : t ≠ 0 := ht0.ne'
+  have hE := integrable_abs_mul_abs_add_pow_mul_exp k d
+  -- Pointwise bound.
+  have hpw : ∀ z : ℝ, ‖(z / t) * ((z / t + d) ^ k *
+        Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))‖ ≤
+      t⁻¹ * (|z| * (|d| + |z|) ^ k * Real.exp (-z ^ 2)) := by
+    intro z
+    have h1 : |z / t + d| ≤ |d| + |z| := by
+      have hz : |z| / t ≤ |z| := by
+        rw [div_le_iff₀ ht0]
+        calc |z| = |z| * 1 := by rw [mul_one]
+          _ ≤ |z| * t := mul_le_mul_of_nonneg_left ht (abs_nonneg z)
+      calc |z / t + d| ≤ |z / t| + |d| := abs_add_le _ _
+        _ = |z| / t + |d| := by rw [abs_div, abs_of_nonneg ht0.le]
+        _ ≤ |z| + |d| := by linarith [hz]
+        _ = |d| + |z| := add_comm _ _
+    have h2 : Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2) ≤ Real.exp (-z ^ 2) := by
+      apply Real.exp_le_exp.mpr
+      have hγ' : 0 ≤ γ * (z / t + d) ^ 2 := mul_nonneg hγ.le (sq_nonneg _)
+      linarith
+    have h3 : |z / t| = t⁻¹ * |z| := by
+      rw [abs_div, abs_of_nonneg ht0.le, div_eq_mul_inv, mul_comm]
+    rw [Real.norm_eq_abs, abs_mul, h3, abs_mul, abs_of_nonneg (Real.exp_nonneg _), abs_pow]
+    calc t⁻¹ * |z| * (|z / t + d| ^ k * Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))
+        _ ≤ t⁻¹ * |z| * ((|d| + |z|) ^ k * Real.exp (-z ^ 2)) := by
+          apply mul_le_mul_of_nonneg_left _ (mul_nonneg (inv_nonneg.mpr ht0.le) (abs_nonneg z))
+          exact mul_le_mul (pow_le_pow_left₀ (abs_nonneg _) h1 k) h2 (Real.exp_nonneg _)
+            (pow_nonneg (by positivity : (0:ℝ) ≤ |d| + |z|) k)
+        _ = t⁻¹ * (|z| * (|d| + |z|) ^ k * Real.exp (-z ^ 2)) := by ring
+  -- The difference as a single integral.
+  have hdiff : m₁D (k + 1) γ t d - d * m₁D k γ t d =
+      ∫ y : ℝ, (y - d) * y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2) := by
+    have h1 := integrable_pow_mul_exp_sub_sq (k + 1) γ hγ t d
+    have h2 := integrable_pow_mul_exp_sub_sq k γ hγ t d
+    have h2d : Integrable (fun y : ℝ => (d * y ^ k) *
+        Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) volume := by
+      refine (h2.const_mul d).congr ?_
+      filter_upwards with y; ring
+    dsimp [m₁D]
+    rw [show (∫ y : ℝ, (y - d) * y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) =
+        (∫ y : ℝ, y ^ (k + 1) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) -
+          (∫ y : ℝ, (d * y ^ k) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) by
+      rw [← integral_sub h1 h2d]
+      refine integral_congr_ae ?_; filter_upwards with y; ring]
+    rw [show (∫ y : ℝ, (d * y ^ k) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) =
+        d * (∫ y : ℝ, y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) by
+      rw [show (∫ y : ℝ, (d * y ^ k) * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) =
+          (∫ y : ℝ, d * (y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2))) by
+        refine integral_congr_ae ?_; filter_upwards with y; ring,
+        integral_const_mul]]
+  -- Translate to center `d`, then scale by `t`.
+  have h1 : (∫ y : ℝ, (y - d) * y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) =
+      ∫ y : ℝ, y * (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2) := by
+    rw [← integral_add_right_eq_self (μ := (volume : Measure ℝ))
+      (fun y => (y - d) * y ^ k * Real.exp (-γ * y ^ 2 - t ^ 2 * (y - d) ^ 2)) d]
+    refine integral_congr_ae ?_
+    filter_upwards with y
+    have hy : y + d - d = y := by ring
+    rw [hy]
+  have h2 : (∫ y : ℝ, y * (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2)) =
+      |t⁻¹| * ∫ z : ℝ, (z / t) * ((z / t + d) ^ k *
+        Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)) := by
+    have hpt : ∀ y : ℝ, (fun z : ℝ => (z / t) * ((z / t + d) ^ k *
+          Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))) (t * y) =
+        y * (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2) := by
+      intro y
+      have hty : t * y / t = y := by field_simp [htne]
+      have hexp : (t * y) ^ 2 = t ^ 2 * y ^ 2 := by ring
+      show (t * y / t) * ((t * y / t + d) ^ k * Real.exp (-γ * (t * y / t + d) ^ 2 - (t * y) ^ 2)) =
+        y * (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2)
+      rw [hty, hexp]
+      ring
+    rw [show (∫ y : ℝ, y * (y + d) ^ k * Real.exp (-γ * (y + d) ^ 2 - t ^ 2 * y ^ 2)) =
+        (∫ y : ℝ, (fun z : ℝ => (z / t) * ((z / t + d) ^ k *
+          Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))) (t * y)) from
+      integral_congr_ae (Filter.Eventually.of_forall (fun y => (hpt y).symm))]
+    exact MeasureTheory.Measure.integral_comp_mul_left
+      (fun z : ℝ => (z / t) * ((z / t + d) ^ k *
+        Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))) t
+  rw [hdiff, h1, h2, abs_of_pos (by positivity : (0:ℝ) < t⁻¹)]
+  have h3 : |(∫ z : ℝ, (z / t) * ((z / t + d) ^ k *
+        Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)))| ≤
+      t⁻¹ * ∫ z : ℝ, |z| * (|d| + |z|) ^ k * Real.exp (-z ^ 2) := by
+    have hF_int : Integrable (fun z : ℝ => (z / t) * ((z / t + d) ^ k *
+        Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))) volume :=
+      (hE.const_mul t⁻¹).mono' (by fun_prop) (Filter.Eventually.of_forall hpw)
+    calc |(∫ z : ℝ, (z / t) * ((z / t + d) ^ k *
+          Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)))|
+        ≤ ∫ z : ℝ, |(z / t) * ((z / t + d) ^ k *
+            Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2))| :=
+          by simpa only [Real.norm_eq_abs] using
+            norm_integral_le_integral_norm
+              (fun z : ℝ => (z / t) * ((z / t + d) ^ k *
+                Real.exp (-γ * (z / t + d) ^ 2 - z ^ 2)))
+        _ ≤ ∫ z : ℝ, t⁻¹ * (|z| * (|d| + |z|) ^ k * Real.exp (-z ^ 2)) :=
+          integral_mono_ae hF_int.norm (hE.const_mul t⁻¹) (Filter.Eventually.of_forall hpw)
+        _ = t⁻¹ * ∫ z : ℝ, |z| * (|d| + |z|) ^ k * Real.exp (-z ^ 2) :=
+          integral_const_mul _ _
+  rw [abs_mul, abs_of_nonneg (by positivity : (0:ℝ) ≤ t⁻¹), pow_two t⁻¹, mul_assoc]
+  exact mul_le_mul_of_nonneg_left h3 (by positivity : (0:ℝ) ≤ t⁻¹)
+
+/-! ### Integrability and differentiation of `t ↦ ∏ m₁D` on `Ioi 0` -/
+
+/-- Products `t ↦ ∏ⱼ m₁D(κⱼ, γ, t, Eⱼ)` are integrable on `Ioi 0`: continuous on `Ioc 0 1`,
+and for `t ≥ 1` dominated by `C·t⁻³` (each factor contributes `t⁻¹` by `m₁D_abs_le_div`). -/
+private lemma integrableOn_m₁D_prod (κ : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) (E : ℝ³) :
+    IntegrableOn (fun t => ∏ j : Fin 3, m₁D (κ j) γ t (E j)) (Ioi (0:ℝ)) volume := by
+  have hcont : Continuous (fun t => ∏ j : Fin 3, m₁D (κ j) γ t (E j)) :=
+    continuous_finsetProd _ (fun j _ => m₁D_continuous_t (κ j) γ hγ (E j))
+  rw [show Ioi (0:ℝ) = Ioc (0:ℝ) 1 ∪ Ioi (1:ℝ) from
+    (Ioc_union_Ioi_eq_Ioi (le_of_lt (by norm_num : (0:ℝ) < 1))).symm]
+  refine IntegrableOn.union ?_ ?_
+  · exact (hcont.continuousOn.integrableOn_Icc (a := 0) (b := 1)).mono_set
+      Set.Ioc_subset_Icc_self
+  · set C : ℝ := ∏ j : Fin 3, (∫ z : ℝ, (|E j| + |z|) ^ (κ j) * Real.exp (-z ^ 2)) with hC_def
+    refine Integrable.mono' (g := fun t => C * t ^ (-(3:ℝ)))
+      (Integrable.const_mul (integrableOn_Ioi_rpow_of_lt (by norm_num : (-(3:ℝ)) < -1)
+        (by norm_num : (0:ℝ) < 1)) _)
+      hcont.aestronglyMeasurable.restrict ?_
+    refine (ae_restrict_iff' measurableSet_Ioi).mpr ?_
+    refine Filter.Eventually.of_forall (fun t ht => ?_)
+    have ht1 : (1:ℝ) ≤ t := (mem_Ioi.mp ht).le
+    have ht0 : (0:ℝ) < t := by linarith [mem_Ioi.mp ht]
+    rw [Real.norm_eq_abs]
+    calc |∏ j : Fin 3, m₁D (κ j) γ t (E j)|
+        _ = ∏ j : Fin 3, |m₁D (κ j) γ t (E j)| := Finset.abs_prod _ _
+        _ ≤ ∏ j : Fin 3, (t⁻¹ * (∫ z : ℝ, (|E j| + |z|) ^ (κ j) *
+              Real.exp (-z ^ 2))) := by
+          refine Finset.prod_le_prod (fun j _ => abs_nonneg _) (fun j _ => ?_)
+          exact m₁D_abs_le_div (κ j) γ hγ t (E j) ht1
+        _ = t⁻¹ ^ 3 * C := by
+          rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+            hC_def]
+        _ = C * t ^ (-(3:ℝ)) := by
+          have h : (t⁻¹ : ℝ) ^ 3 = t ^ (-(3:ℝ)) := by
+            rw [inv_pow, ← Real.rpow_natCast t 3, ← Real.rpow_neg ht0.le]
+            norm_num
+          rw [h]; ring
+
+/-- Pointwise `min` of continuous-on-a-set functions is continuous on that set. -/
+private lemma continuousOn_min' {f g : ℝ → ℝ} {s : Set ℝ} (hf : ContinuousOn f s)
+    (hg : ContinuousOn g s) : ContinuousOn (fun x => min (f x) (g x)) s :=
+  fun x hx => Filter.Tendsto.min (hf x hx) (hg x hx)
+
+/-- `t ^ (-(2:ℝ)) = (t²)⁻¹` for `0 ≤ t`. -/
+private lemma rpow_neg_two (t : ℝ) (ht : 0 ≤ t) : t ^ (-(2:ℝ)) = (t ^ 2)⁻¹ := by
+  have h : t ^ (2:ℝ) = t ^ 2 := Real.rpow_natCast t 2
+  rw [Real.rpow_neg ht, h]
+
+/-- Differentiation of `x ↦ ∫_{t>0} ∏ⱼ m₁D(νⱼ, γ, t, (D[i:=x])ⱼ) dt` under the integral sign:
+only the `i`-th factor depends on `x` (with derivative given by `hasDerivAt_m₁D_d`), and the
+domination `2K·min(t², t⁻²)` is integrable on `Ioi 0`. -/
+private lemma hasDerivAt_integral_m₁D_prod (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ)
+    (i : Fin 3) (D : ℝ³) :
+    IntegrableOn (fun t => (2 * t ^ 2 * (m₁D (ν i + 1) γ t (D i) - (D i) * m₁D (ν i) γ t (D i))) *
+        ∏ j ∈ Finset.univ.erase i, m₁D (ν j) γ t (D j)) (Ioi (0:ℝ)) volume ∧
+    HasDerivAt (fun x => ∫ t in Ioi (0:ℝ), ∏ j : Fin 3, m₁D (ν j) γ t ((Function.update D i x) j))
+      (∫ t in Ioi (0:ℝ), (2 * t ^ 2 * (m₁D (ν i + 1) γ t (D i) - (D i) * m₁D (ν i) γ t (D i))) *
+        ∏ j ∈ Finset.univ.erase i, m₁D (ν j) γ t (D j)) (D i) := by
+  -- Abbreviations
+  set Bnd : ℕ → ℝ := fun k => ∫ y : ℝ, |y| ^ k * Real.exp (-γ * y ^ 2) with hBnd_def
+  have hBnd_nn : ∀ k, 0 ≤ Bnd k := fun k => by
+    dsimp [Bnd]
+    exact integral_nonneg (fun y => by positivity)
+  set B : ℝ → ℝ := fun t => ∏ j ∈ Finset.univ.erase i, m₁D (ν j) γ t (D j) with hB_def
+  set ED : ℕ → ℝ := fun k => ∫ z : ℝ, (|D i| + 1 + |z|) ^ k * Real.exp (-z ^ 2) with hED_def
+  set E'D : ℕ → ℝ := fun k => ∫ z : ℝ, |z| * (|D i| + 1 + |z|) ^ k * Real.exp (-z ^ 2)
+    with hE'D_def
+  set EB : ℝ := ∏ j ∈ Finset.univ.erase i, (∫ z : ℝ, (|D j| + |z|) ^ (ν j) *
+    Real.exp (-z ^ 2)) with hEB_def
+  have hEB_nn : 0 ≤ EB := by
+    dsimp [EB]
+    refine Finset.prod_nonneg (fun j _ => ?_)
+    exact integral_nonneg (fun z => by positivity)
+  set K₁ : ℝ := (Bnd (ν i + 1) + (|D i| + 1) * Bnd (ν i)) *
+    ∏ j ∈ Finset.univ.erase i, Bnd (ν j) with hK1_def
+  have hK1_nn : 0 ≤ K₁ := by
+    dsimp [K₁]
+    exact mul_nonneg (add_nonneg (hBnd_nn _) (mul_nonneg (by positivity) (hBnd_nn _)))
+      (Finset.prod_nonneg (fun j _ => hBnd_nn _))
+  set K₂ : ℝ := (2 * E'D (ν i)) * EB with hK2_def
+  have hK2_nn : 0 ≤ K₂ := by
+    dsimp [K₂]
+    refine mul_nonneg (mul_nonneg (by norm_num) ?_) hEB_nn
+    dsimp [E'D]
+    exact integral_nonneg (fun z => by positivity)
+  set K : ℝ := max K₁ K₂ with hK_def
+  have hK_nn : 0 ≤ K := by dsimp [K]; exact le_max_of_le_left hK1_nn
+  set bd : ℝ → ℝ := fun t => 2 * K * min (t ^ 2) (t ^ (-(2:ℝ))) with hbd_def
+  -- The product splits off the `i`-th factor.
+  have h_prod_eq : ∀ x t : ℝ, (∏ j : Fin 3, m₁D (ν j) γ t ((Function.update D i x) j)) =
+      m₁D (ν i) γ t x * B t := by
+    intro x t
+    rw [← Finset.mul_prod_erase Finset.univ (fun j => m₁D (ν j) γ t ((Function.update D i x) j))
+      (Finset.mem_univ i), Function.update_self]
+    refine congr_arg (m₁D (ν i) γ t x * ·) ?_
+    refine Finset.prod_congr rfl (fun j hj => ?_)
+    rw [Finset.mem_erase] at hj
+    rw [Function.update_of_ne hj.1]
+  -- `rpow_neg_two`-based `min` simplifications.
+  have hmin_small : ∀ t : ℝ, 0 < t → t ≤ 1 → min (t ^ 2) (t ^ (-(2:ℝ))) = t ^ 2 := by
+    intro t ht0 ht1
+    apply min_eq_left
+    rw [rpow_neg_two t ht0.le]
+    have ht2 : t ^ 2 ≤ 1 := by nlinarith [ht0, ht1]
+    exact ((one_le_inv₀ (pow_pos ht0 2)).mpr ht2).trans' (pow_le_one₀ ht0.le ht1)
+  have hmin_large : ∀ t : ℝ, 1 ≤ t → min (t ^ 2) (t ^ (-(2:ℝ))) = t ^ (-(2:ℝ)) := by
+    intro t ht1
+    apply min_eq_right
+    rw [rpow_neg_two t (by linarith)]
+    have ht2 : (1:ℝ) ≤ t ^ 2 := by nlinarith
+    exact inv_le_one_of_one_le₀ ht2 |>.trans ht2
+  -- Apply the dominated-differentiation lemma.
+  have key := (hasDerivAt_integral_of_dominated_loc_of_deriv_le
+    (μ := (volume : Measure ℝ).restrict (Ioi (0:ℝ))) (x₀ := D i) (s := Metric.ball (D i) 1)
+    (F := fun x t : ℝ => ∏ j : Fin 3, m₁D (ν j) γ t ((Function.update D i x) j))
+    (F' := fun x t : ℝ => (2 * t ^ 2 * (m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x)) * B t)
+    (bound := bd)
+    (Metric.ball_mem_nhds (D i) one_pos) ?_ ?_ ?_ ?_ ?_ ?_)
+  · exact key
+  · -- `hF_meas`
+    refine Filter.Eventually.of_forall (fun x => ?_)
+    exact (continuous_finsetProd _ (fun j _ =>
+      m₁D_continuous_t (ν j) γ hγ ((Function.update D i x) j))).aestronglyMeasurable
+  · -- `hF_int`
+    have hEq : (fun t => ∏ j : Fin 3, m₁D (ν j) γ t ((Function.update D i (D i)) j)) =
+        fun t => ∏ j : Fin 3, m₁D (ν j) γ t (D j) := by
+      rw [Function.update_eq_self]
+    rw [hEq]
+    exact integrableOn_m₁D_prod ν γ hγ D
+  · -- `hF'_meas`
+    have hc1 : Continuous fun t => 2 * t ^ 2 *
+        (m₁D (ν i + 1) γ t (D i) - (D i) * m₁D (ν i) γ t (D i)) :=
+      ((continuous_pow 2).const_mul 2).mul
+        ((m₁D_continuous_t (ν i + 1) γ hγ (D i)).sub
+          ((m₁D_continuous_t (ν i) γ hγ (D i)).const_mul (D i)))
+    have hcB : Continuous B :=
+      continuous_finsetProd _ (fun j _ => m₁D_continuous_t (ν j) γ hγ (D j))
+    exact (hc1.mul hcB).aestronglyMeasurable
+  · -- `h_bound`
+    refine (ae_restrict_iff' measurableSet_Ioi).mpr ?_
+    refine Filter.Eventually.of_forall (fun t ht => ?_)
+    intro x hx
+    have ht0 : (0:ℝ) < t := ht
+    have hx_abs : |x| ≤ |D i| + 1 := by
+      have hxx := Metric.mem_ball.mp hx
+      rw [Real.dist_eq] at hxx
+      calc |x| = |x - D i + D i| := by congr 1; ring
+        _ ≤ |x - D i| + |D i| := abs_add_le _ _
+        _ ≤ 1 + |D i| := by linarith [hxx.le]
+        _ = |D i| + 1 := by ring
+    have h_norm : ‖(2 * t ^ 2 * (m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x)) * B t‖ =
+        2 * t ^ 2 * |m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x| * |B t| := by
+      rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_nonneg (by positivity : (0:ℝ) ≤ 2 * t ^ 2)]
+    have hB_abs : |B t| = ∏ j ∈ Finset.univ.erase i, |m₁D (ν j) γ t (D j)| := by
+      dsimp [B]
+      rw [Finset.abs_prod]
+    by_cases ht1 : t ≤ 1
+    · -- Small `t`: `‖F'‖ ≤ 2t²·K₁ ≤ 2K·t² = bd t`.
+      have hB_le : |B t| ≤ ∏ j ∈ Finset.univ.erase i, Bnd (ν j) := by
+        rw [hB_abs]
+        exact Finset.prod_le_prod (fun j _ => abs_nonneg _) (fun j _ =>
+          m₁D_abs_le (ν j) γ hγ t (D j))
+      have hdiff_le : |m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x| ≤
+          Bnd (ν i + 1) + |x| * Bnd (ν i) := by
+        calc |m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x|
+            _ ≤ |m₁D (ν i + 1) γ t x| + |x * m₁D (ν i) γ t x| := by
+              simpa [sub_zero, zero_sub, abs_neg] using
+                abs_sub_le (m₁D (ν i + 1) γ t x) 0 (x * m₁D (ν i) γ t x)
+            _ = |m₁D (ν i + 1) γ t x| + |x| * |m₁D (ν i) γ t x| := by rw [abs_mul]
+            _ ≤ Bnd (ν i + 1) + |x| * Bnd (ν i) :=
+              add_le_add (m₁D_abs_le (ν i + 1) γ hγ t x)
+                (mul_le_mul_of_nonneg_left (m₁D_abs_le (ν i) γ hγ t x) (abs_nonneg x))
+      rw [h_norm]
+      calc 2 * t ^ 2 * |m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x| * |B t|
+          _ ≤ 2 * t ^ 2 * (Bnd (ν i + 1) + |x| * Bnd (ν i)) *
+              (∏ j ∈ Finset.univ.erase i, Bnd (ν j)) := by
+            have h1 : 2 * t ^ 2 * |m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x| ≤
+                2 * t ^ 2 * (Bnd (ν i + 1) + |x| * Bnd (ν i)) :=
+              mul_le_mul_of_nonneg_left hdiff_le (by positivity : (0:ℝ) ≤ 2 * t ^ 2)
+            exact mul_le_mul h1 hB_le (abs_nonneg _)
+              (mul_nonneg (by positivity : (0:ℝ) ≤ 2 * t ^ 2)
+                (add_nonneg (hBnd_nn _) (mul_nonneg (abs_nonneg x) (hBnd_nn _))))
+          _ ≤ 2 * t ^ 2 * (Bnd (ν i + 1) + (|D i| + 1) * Bnd (ν i)) *
+              (∏ j ∈ Finset.univ.erase i, Bnd (ν j)) := by
+            have h1 : 2 * t ^ 2 * (Bnd (ν i + 1) + |x| * Bnd (ν i)) ≤
+                2 * t ^ 2 * (Bnd (ν i + 1) + (|D i| + 1) * Bnd (ν i)) :=
+              mul_le_mul_of_nonneg_left
+                (add_le_add (le_refl _) (mul_le_mul_of_nonneg_right hx_abs (hBnd_nn _)))
+                (by positivity : (0:ℝ) ≤ 2 * t ^ 2)
+            exact mul_le_mul_of_nonneg_right h1 (Finset.prod_nonneg (fun j _ => hBnd_nn _))
+          _ = 2 * K₁ * t ^ 2 := by dsimp [K₁]; ring
+          _ ≤ 2 * K * min (t ^ 2) (t ^ (-(2:ℝ))) := by
+            rw [hmin_small t ht0 ht1]
+            exact mul_le_mul_of_nonneg_right
+              (mul_le_mul_of_nonneg_left (le_max_left _ _) (by norm_num : (0:ℝ) ≤ 2))
+              (sq_nonneg t)
+          _ = bd t := rfl
+    · -- Large `t`: `‖F'‖ ≤ t⁻²·K₂ ≤ 2K·t⁻² = bd t`.
+      have ht1' : (1:ℝ) ≤ t := le_of_not_ge ht1
+      have hB_le : |B t| ≤ t⁻¹ ^ 2 * EB := by
+        rw [hB_abs]
+        calc ∏ j ∈ Finset.univ.erase i, |m₁D (ν j) γ t (D j)|
+            _ ≤ ∏ j ∈ Finset.univ.erase i, (t⁻¹ * (∫ z : ℝ, (|D j| + |z|) ^ (ν j) *
+                  Real.exp (-z ^ 2))) := by
+              refine Finset.prod_le_prod (fun j _ => abs_nonneg _) (fun j _ => ?_)
+              exact m₁D_abs_le_div (ν j) γ hγ t (D j) ht1'
+            _ = t⁻¹ ^ 2 * EB := by
+              rw [Finset.prod_mul_distrib, Finset.prod_const]
+              refine congr_arg (· * EB) ?_
+              rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ,
+                Fintype.card_fin]
+      have hdiff_le : |m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x| ≤
+          t⁻¹ ^ 2 * E'D (ν i) := by
+        refine (m₁D_sub_abs_le_div_sq (ν i) γ hγ t x ht1').trans ?_
+        apply mul_le_mul_of_nonneg_left _ (by positivity : (0:ℝ) ≤ t⁻¹ ^ 2)
+        have h_abs : (|(|D i| + 1)| : ℝ) = |D i| + 1 := abs_of_nonneg (by positivity)
+        have h_int_r : Integrable (fun z : ℝ => |z| * (|D i| + 1 + |z|) ^ (ν i) *
+            Real.exp (-z ^ 2)) volume := by
+          have h := integrable_abs_mul_abs_add_pow_mul_exp (ν i) (|D i| + 1)
+          rw [h_abs] at h
+          exact h
+        have h_mono : (∫ z : ℝ, |z| * (|x| + |z|) ^ (ν i) * Real.exp (-z ^ 2)) ≤
+            ∫ z : ℝ, |z| * (|D i| + 1 + |z|) ^ (ν i) * Real.exp (-z ^ 2) := by
+          refine integral_mono_ae (integrable_abs_mul_abs_add_pow_mul_exp (ν i) x) h_int_r ?_
+          refine Filter.Eventually.of_forall (fun z => ?_)
+          apply mul_le_mul_of_nonneg_right _ (Real.exp_nonneg _)
+          apply mul_le_mul_of_nonneg_left _ (abs_nonneg z)
+          exact pow_le_pow_left₀ (by positivity : (0:ℝ) ≤ |x| + |z|)
+            (add_le_add_left hx_abs |z|) (ν i)
+        exact h_mono
+      rw [h_norm]
+      calc 2 * t ^ 2 * |m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x| * |B t|
+          _ ≤ 2 * t ^ 2 * (t⁻¹ ^ 2 * E'D (ν i)) * (t⁻¹ ^ 2 * EB) := by
+            have h1 : 2 * t ^ 2 * |m₁D (ν i + 1) γ t x - x * m₁D (ν i) γ t x| ≤
+                2 * t ^ 2 * (t⁻¹ ^ 2 * E'D (ν i)) :=
+              mul_le_mul_of_nonneg_left hdiff_le (by positivity : (0:ℝ) ≤ 2 * t ^ 2)
+            exact mul_le_mul h1 hB_le (abs_nonneg _)
+              (mul_nonneg (by positivity : (0:ℝ) ≤ 2 * t ^ 2)
+                (mul_nonneg (by positivity : (0:ℝ) ≤ t⁻¹ ^ 2)
+                  (by dsimp [E'D]; exact integral_nonneg (fun z => by positivity))))
+          _ = t⁻¹ ^ 2 * K₂ := by
+            dsimp [K₂]
+            field_simp [ht0.ne']
+            try ring
+          _ ≤ 2 * K * min (t ^ 2) (t ^ (-(2:ℝ))) := by
+            rw [hmin_large t ht1', rpow_neg_two t ht0.le]
+            have h1 : t⁻¹ ^ 2 * K₂ ≤ t⁻¹ ^ 2 * K :=
+              mul_le_mul_of_nonneg_left (le_max_right _ _) (by positivity : (0:ℝ) ≤ t⁻¹ ^ 2)
+            have h2 : t⁻¹ ^ 2 * K ≤ 2 * K * (t ^ 2)⁻¹ := by
+              rw [inv_pow]
+              nlinarith [hK_nn, inv_nonneg.mpr (sq_nonneg t)]
+            exact h1.trans h2
+          _ = bd t := rfl
+  · -- `bound_integrable`
+    rw [hbd_def]
+    rw [show Ioi (0:ℝ) = Ioc (0:ℝ) 1 ∪ Ioi (1:ℝ) from
+      (Ioc_union_Ioi_eq_Ioi (le_of_lt (by norm_num : (0:ℝ) < 1))).symm]
+    refine IntegrableOn.union ?_ ?_
+    · -- On `Ioc 0 1`: `bd ≤ 2K` (constant).
+      refine Integrable.mono' (g := fun _ => 2 * K)
+        (integrableOn_const (hs := by rw [Real.volume_Ioc]; exact ENNReal.ofReal_ne_top) (hC := enorm_ne_top)) ?_ ?_
+      · have hcont : ContinuousOn bd (Ioc (0:ℝ) 1) := by
+          have h1 : ContinuousOn (fun t => t ^ (-(2:ℝ))) (Ioc (0:ℝ) 1) := by
+            have h2 : ContinuousOn (fun t => (t ^ 2)⁻¹) (Ioc (0:ℝ) 1) :=
+              (continuous_pow 2).continuousOn.inv₀ (fun t ht => pow_ne_zero 2 (ne_of_gt ht.1))
+            exact h2.congr (fun t ht => rpow_neg_two t ht.1.le)
+          exact (continuousOn_min' (continuous_pow 2).continuousOn h1).const_mul _
+        exact hcont.aestronglyMeasurable measurableSet_Ioc
+      · refine (ae_restrict_iff' measurableSet_Ioc).mpr ?_
+        refine Filter.Eventually.of_forall (fun t ht => ?_)
+        have ht0 : 0 < t := ht.1
+        have ht1 : t ≤ 1 := ht.2
+        rw [Real.norm_eq_abs, abs_of_nonneg (by positivity : (0:ℝ) ≤ 2 * K *
+          min (t ^ 2) (t ^ (-(2:ℝ))))]
+        have hmin_nn : 0 ≤ min (t ^ 2) (t ^ (-(2:ℝ))) := by
+          refine le_min (sq_nonneg t) ?_
+          rw [rpow_neg_two t ht0.le]
+          positivity
+        calc 2 * K * min (t ^ 2) (t ^ (-(2:ℝ)))
+            _ ≤ 2 * K * t ^ 2 := by
+              apply mul_le_mul_of_nonneg_left _ (by positivity : (0:ℝ) ≤ 2 * K)
+              exact min_le_left _ _
+            _ ≤ 2 * K * 1 := by
+              apply mul_le_mul_of_nonneg_left _ (by positivity : (0:ℝ) ≤ 2 * K)
+              nlinarith [ht0, ht1]
+            _ = 2 * K := mul_one _
+    · -- On `Ioi 1`: `bd = 2K·t^(-2)` since `min (t², t⁻²) ≤ t⁻²`, integrable.
+      refine Integrable.mono' (g := fun t => 2 * K * t ^ (-(2:ℝ)))
+        (Integrable.const_mul (integrableOn_Ioi_rpow_of_lt (by norm_num : (-(2:ℝ)) < -1)
+          (by norm_num : (0:ℝ) < 1)) _) ?_ ?_
+      · have hcont : ContinuousOn bd (Ioi (1:ℝ)) := by
+          have h1 : ContinuousOn (fun t => t ^ (-(2:ℝ))) (Ioi (1:ℝ)) := by
+            have h2 : ContinuousOn (fun t => (t ^ 2)⁻¹) (Ioi (1:ℝ)) :=
+              (continuous_pow 2).continuousOn.inv₀ (fun t ht =>
+                pow_ne_zero 2 (ne_of_gt (by linarith [mem_Ioi.mp ht])))
+            exact h2.congr (fun t ht => rpow_neg_two t (by linarith [mem_Ioi.mp ht]))
+          exact (continuousOn_min' (continuous_pow 2).continuousOn h1).const_mul _
+        exact hcont.aestronglyMeasurable measurableSet_Ioi
+      · refine (ae_restrict_iff' measurableSet_Ioi).mpr ?_
+        refine Filter.Eventually.of_forall (fun t ht => ?_)
+        have ht1 : (1:ℝ) ≤ t := (mem_Ioi.mp ht).le
+        rw [Real.norm_eq_abs, abs_of_nonneg (by positivity : (0:ℝ) ≤ 2 * K *
+          min (t ^ 2) (t ^ (-(2:ℝ))))]
+        apply mul_le_mul_of_nonneg_left _ (by positivity : (0:ℝ) ≤ 2 * K)
+        exact min_le_right _ _
+  · -- `h_diff`
+    refine Filter.Eventually.of_forall (fun t x _ => ?_)
+    have hfun : (fun x' => ∏ j : Fin 3, m₁D (ν j) γ t ((Function.update D i x') j)) =
+        fun x' => m₁D (ν i) γ t x' * B t := funext (fun x' => h_prod_eq x' t)
+    rw [hfun]
+    exact (hasDerivAt_m₁D_d (ν i) γ hγ t x).mul_const (B t)
+
 /-- Base case of the Coulomb moment: the s-type (zero-moment) identity `integral_exp_neg_mul_sq_coulomb`. -/
 lemma coulombMomentν_zero (γ : ℝ) (hγ : 0 < γ) (D : ℝ³) :
     coulombMomentν 0 γ D = (2 * π / γ) * boys0 (γ * ∑ i : Fin 3, (D i) ^ 2) := by
@@ -1926,7 +2865,78 @@ lemma coulombMomentν_succ (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) (i : F
     coulombMomentν (Function.update ν i (ν i + 1)) γ D =
       (ν i : ℝ) / (2 * γ) * coulombMomentν (Function.update ν i (ν i - 1)) γ D
         - (1 / (2 * γ))
-            * deriv (fun x => coulombMomentν ν γ (Function.update D i x)) (D i) := by sorry
+            * deriv (fun x => coulombMomentν ν γ (Function.update D i x)) (D i) := by
+  set B : ℝ → ℝ := fun t => ∏ j ∈ Finset.univ.erase i, m₁D (ν j) γ t (D j) with hB_def
+  -- Representations of the three moments as `t`-integrals.
+  have hrep1 := coulombMomentν_eq_integral_m₁D (Function.update ν i (ν i + 1)) γ hγ D
+  have hrep2 := coulombMomentν_eq_integral_m₁D (Function.update ν i (ν i - 1)) γ hγ D
+  -- Product splits isolating the `i`-th factor.
+  have hsplit1 : ∀ t : ℝ, (∏ j : Fin 3, m₁D ((Function.update ν i (ν i + 1)) j) γ t (D j)) =
+      m₁D (ν i + 1) γ t (D i) * B t := by
+    intro t
+    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i), Function.update_self]
+    refine congr_arg (m₁D (ν i + 1) γ t (D i) * ·) ?_
+    refine Finset.prod_congr rfl (fun j hj => ?_)
+    rw [Finset.mem_erase] at hj
+    rw [Function.update_of_ne hj.1]
+  have hsplit2 : ∀ t : ℝ, (∏ j : Fin 3, m₁D ((Function.update ν i (ν i - 1)) j) γ t (D j)) =
+      m₁D (ν i - 1) γ t (D i) * B t := by
+    intro t
+    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ i), Function.update_self]
+    refine congr_arg (m₁D (ν i - 1) γ t (D i) * ·) ?_
+    refine Finset.prod_congr rfl (fun j hj => ?_)
+    rw [Finset.mem_erase] at hj
+    rw [Function.update_of_ne hj.1]
+  -- The `Dᵢ`-derivative of the moment.
+  have hderiv : deriv (fun x => coulombMomentν ν γ (Function.update D i x)) (D i) =
+      (2 / Real.sqrt π) * ∫ t in Ioi (0:ℝ), (2 * t ^ 2 *
+        (m₁D (ν i + 1) γ t (D i) - (D i) * m₁D (ν i) γ t (D i))) * B t := by
+    have hfun : (fun x => coulombMomentν ν γ (Function.update D i x)) =
+        fun x => (2 / Real.sqrt π) * ∫ t in Ioi (0:ℝ),
+          ∏ j : Fin 3, m₁D (ν j) γ t ((Function.update D i x) j) :=
+      funext (fun x => coulombMomentν_eq_integral_m₁D ν γ hγ (Function.update D i x))
+    rw [hfun, deriv_const_mul _ (hasDerivAt_integral_m₁D_prod ν γ hγ i D).2.differentiableAt]
+    refine congr_arg ((2 / Real.sqrt π) * ·) ?_
+    exact (hasDerivAt_integral_m₁D_prod ν γ hγ i D).2.deriv
+  -- Integrability of the pieces.
+  have hint1 : IntegrableOn (fun t => m₁D (ν i + 1) γ t (D i) * B t) (Ioi (0:ℝ)) volume := by
+    rw [show (fun t => m₁D (ν i + 1) γ t (D i) * B t) =
+        fun t => ∏ j : Fin 3, m₁D ((Function.update ν i (ν i + 1)) j) γ t (D j) from
+      funext (fun t => (hsplit1 t).symm)]
+    exact integrableOn_m₁D_prod _ γ hγ D
+  have hint2 : IntegrableOn (fun t => m₁D (ν i - 1) γ t (D i) * B t) (Ioi (0:ℝ)) volume := by
+    rw [show (fun t => m₁D (ν i - 1) γ t (D i) * B t) =
+        fun t => ∏ j : Fin 3, m₁D ((Function.update ν i (ν i - 1)) j) γ t (D j) from
+      funext (fun t => (hsplit2 t).symm)]
+    exact integrableOn_m₁D_prod _ γ hγ D
+  have hint3 := (hasDerivAt_integral_m₁D_prod ν γ hγ i D).1
+  -- The pointwise integrand identity from `m₁D_succ`.
+  have hpt : ∀ t : ℝ, m₁D (ν i + 1) γ t (D i) * B t =
+      ((ν i : ℝ) / (2 * γ)) * (m₁D (ν i - 1) γ t (D i) * B t) -
+        (1 / (2 * γ)) * ((2 * t ^ 2 *
+          (m₁D (ν i + 1) γ t (D i) - (D i) * m₁D (ν i) γ t (D i))) * B t) := by
+    intro t
+    have key := m₁D_succ (ν i) γ hγ t (D i)
+    have ha_pos : (0:ℝ) < γ + t ^ 2 := by nlinarith [hγ, sq_nonneg t]
+    rw [key]
+    field_simp [hγ.ne', ha_pos.ne']
+    ring
+  -- Assemble.
+  rw [hrep1, hrep2, hderiv]
+  rw [show (∫ t in Ioi (0:ℝ), ∏ j : Fin 3, m₁D ((Function.update ν i (ν i + 1)) j) γ t (D j)) =
+      (∫ t in Ioi (0:ℝ), m₁D (ν i + 1) γ t (D i) * B t) from
+    setIntegral_congr_ae measurableSet_Ioi (Filter.Eventually.of_forall (fun t _ => hsplit1 t))]
+  rw [show (∫ t in Ioi (0:ℝ), ∏ j : Fin 3, m₁D ((Function.update ν i (ν i - 1)) j) γ t (D j)) =
+      (∫ t in Ioi (0:ℝ), m₁D (ν i - 1) γ t (D i) * B t) from
+    setIntegral_congr_ae measurableSet_Ioi (Filter.Eventually.of_forall (fun t _ => hsplit2 t))]
+  rw [show (∫ t in Ioi (0:ℝ), m₁D (ν i + 1) γ t (D i) * B t) =
+      (∫ t in Ioi (0:ℝ), ((ν i : ℝ) / (2 * γ)) * (m₁D (ν i - 1) γ t (D i) * B t) -
+        (1 / (2 * γ)) * ((2 * t ^ 2 *
+          (m₁D (ν i + 1) γ t (D i) - (D i) * m₁D (ν i) γ t (D i))) * B t)) from
+    setIntegral_congr_ae measurableSet_Ioi (Filter.Eventually.of_forall (fun t _ => hpt t))]
+  rw [integral_sub (hint2.const_mul _) (hint3.const_mul _), integral_const_mul,
+    integral_const_mul]
+  ring
 
 /-- Base case of the two-electron Coulomb moment: the s-type ERI auxiliary. -/
 lemma eriMomentν_zero (p q : ℝ) (hp : 0 < p) (hq : 0 < q) (W : ℝ³) :
