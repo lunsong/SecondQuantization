@@ -3033,6 +3033,56 @@ lemma eriMomentν_succ_right (ν μ : Fin 3 → ℕ) (p q : ℝ) (hp : 0 < p) (h
         - (1 / (2 * q))
             * deriv (fun x => eriMomentν ν μ p q (Function.update W i x)) (W i) := by sorry
 
+/-- Coulomb translation invariance: `coulomb (x - a) (y - a) = coulomb x y`. -/
+private lemma coulomb_sub_sub (a x y : ℝ³) : coulomb (x - a) (y - a) = coulomb x y := by
+  show 1 / Real.sqrt (∑ i, ((x - a) i - (y - a) i) ^ 2) =
+    1 / Real.sqrt (∑ i, (x i - y i) ^ 2)
+  refine congr_arg (fun t => 1 / Real.sqrt t) ?_
+  refine Finset.sum_congr rfl (fun i _ => ?_)
+  simp [Pi.sub_apply]
+
+/-- The polynomial–Gaussian–Coulomb integrand `∏ᵢ rᵢ^νᵢ · exp(-γ‖r‖²) · coulomb r D` is
+integrable for `0 < γ`: its absolute value agrees almost everywhere with `(2/√π)` times the
+`t`-partial integral of the jointly integrable function of
+`integrable_prod_poly_gaussian_coulomb` (via `Integrable.integral_prod_left` and the AE Coulomb
+representation `coulomb_eq_integral_ae`). -/
+private lemma integrable_poly_gauss_coulomb (ν : Fin 3 → ℕ) (γ : ℝ) (hγ : 0 < γ) (D : ℝ³) :
+    Integrable (fun r : ℝ³ => (∏ i : Fin 3, r i ^ ν i) *
+      Real.exp (-γ * ∑ i, (r i) ^ 2) * coulomb r D) volume := by
+  have hF := integrable_prod_poly_gaussian_coulomb ν γ hγ D
+  set F : ℝ³ × ℝ → ℝ := Function.uncurry (fun (r : ℝ³) (t : ℝ) =>
+      (∏ i : Fin 3, |r i| ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+        ((Ioi (0 : ℝ)).indicator
+          (fun t' : ℝ => Real.exp (-(∑ i, (r i - D i) ^ 2) * t' ^ 2)) t)) with hF_def
+  have hG_int : Integrable (fun r : ℝ³ => (2 / Real.sqrt π) * ∫ t : ℝ, F (r, t)) volume :=
+    (hF.integral_prod_left).const_mul _
+  have hcoul_meas : Measurable fun r : ℝ³ => coulomb r D :=
+    measurable_const.div (Real.continuous_sqrt.comp (by fun_prop)).measurable
+  refine hG_int.mono' ((by fun_prop : Measurable fun r : ℝ³ => (∏ i : Fin 3, r i ^ ν i) *
+    Real.exp (-γ * ∑ i, (r i) ^ 2)).mul hcoul_meas |>.aestronglyMeasurable) ?_
+  filter_upwards [coulomb_eq_integral_ae D] with r hr
+  rw [Real.norm_eq_abs]
+  have hcoul_nn : (0:ℝ) ≤ coulomb r D := by
+    show (0:ℝ) ≤ 1 / Real.sqrt _; positivity
+  rw [abs_mul, abs_mul, abs_of_nonneg (Real.exp_nonneg _), abs_of_nonneg hcoul_nn,
+    Finset.abs_prod]
+  have hp : (∏ i : Fin 3, |(r i) ^ ν i|) = ∏ i : Fin 3, |r i| ^ ν i :=
+    Finset.prod_congr rfl (fun i _ => abs_pow (r i) (ν i))
+  rw [hp, hr]
+  refine le_of_eq ?_
+  calc (∏ i : Fin 3, |r i| ^ ν i) * Real.exp (-γ * ∑ i, (r i) ^ 2) *
+          ((2 / Real.sqrt π) *
+            ∫ t in Ioi (0:ℝ), Real.exp (-(∑ i, (r i - D i) ^ 2) * t ^ 2))
+      = (2 / Real.sqrt π) * ((∏ i : Fin 3, |r i| ^ ν i) *
+          Real.exp (-γ * ∑ i, (r i) ^ 2) *
+            ∫ t in Ioi (0:ℝ), Real.exp (-(∑ i, (r i - D i) ^ 2) * t ^ 2)) := by ring
+    _ = (2 / Real.sqrt π) * ∫ t : ℝ, F (r, t) := by
+        congr 1
+        rw [← integral_const_mul, ← integral_indicator measurableSet_Ioi]
+        refine integral_congr_ae (Filter.Eventually.of_forall (fun t => ?_))
+        simp only [hF_def, Function.uncurry_apply_pair]
+        by_cases ht : t ∈ Ioi (0:ℝ) <;> simp [Set.indicator, ht]
+
 /-- Closed form of the nuclear-attraction integral for two primitive GTOs of general angular
 momentum. The Gaussian product theorem localizes the product to the center `P =
 gaussianProductCenter α β R₁ R₂`; translating `r ↦ r + P` and binomial-expanding the surviving
@@ -3051,7 +3101,184 @@ theorem nuclearAttraction_primitiveGTO (α β : ℝ) (hα : 0 < α) (hβ : 0 < �
               ((l i).choose (a i) : ℝ) * ((m i).choose (b i) : ℝ) *
                 (P i - R₁ i) ^ (l i - a i) * (P i - R₂ i) ^ (m i - b i)) *
               coulombMomentν (fun i : Fin 3 => a i + b i) γ (C - P)) := by
-  sorry
+  intro P γ
+  have hγ_val : γ = α + β := rfl
+  have hP_val : P = fun i => (α * R₁ i + β * R₂ i) / (α + β) := rfl
+  have hγpos : 0 < γ := by rw [hγ_val]; linarith
+  set K := Real.exp (-(α * β) / γ * ∑ i : Fin 3, (R₁ i - R₂ i) ^ 2) with hK
+  -- Completing the square, coordinatewise.
+  have hsq : ∀ x a b : ℝ, -α * (x - a) ^ 2 + -β * (x - b) ^ 2 =
+      -(α * β) / (α + β) * (a - b) ^ 2 +
+        -(α + β) * (x - (α * a + β * b) / (α + β)) ^ 2 := by
+    intro x a b; field_simp [show α + β ≠ 0 from by linarith]; ring
+  -- The Gaussian product identity for the exponential parts (mirror of the s-type `h_prod`).
+  have h_exp (r : ℝ³) : Real.exp (-α * ∑ i : Fin 3, (r i - R₁ i) ^ 2) *
+        Real.exp (-β * ∑ i : Fin 3, (r i - R₂ i) ^ 2) =
+      K * Real.exp (-γ * ∑ i : Fin 3, (r i - P i) ^ 2) := by
+    rw [hK, ← Real.exp_add, ← Real.exp_add]
+    congr 1
+    calc -α * ∑ i : Fin 3, (r i - R₁ i) ^ 2 + -β * ∑ i : Fin 3, (r i - R₂ i) ^ 2
+        = ∑ i : Fin 3, (-α * (r i - R₁ i) ^ 2 + -β * (r i - R₂ i) ^ 2) := by
+          simp [Finset.mul_sum, Finset.sum_add_distrib]
+      _ = ∑ i : Fin 3, (-(α * β) / (α + β) * (R₁ i - R₂ i) ^ 2 +
+            -(α + β) * (r i - P i) ^ 2) := by
+          refine Finset.sum_congr rfl (fun i _ => ?_)
+          have hi : P i = (α * R₁ i + β * R₂ i) / (α + β) := by rw [hP_val]
+          rw [hi]
+          exact hsq (r i) (R₁ i) (R₂ i)
+      _ = (-(α * β) / (α + β) * ∑ i : Fin 3, (R₁ i - R₂ i) ^ 2) +
+            (-(α + β) * ∑ i : Fin 3, (r i - P i) ^ 2) := by
+          simp [Finset.mul_sum, Finset.sum_add_distrib]
+      _ = -(α * β) / γ * ∑ i : Fin 3, (R₁ i - R₂ i) ^ 2 +
+            -γ * ∑ i : Fin 3, (r i - P i) ^ 2 := by rw [hγ_val]
+  -- The full product identity for the two GTOs.
+  have h_prod (r : ℝ³) : primitiveGTO α R₁ l r * primitiveGTO β R₂ m r =
+      (∏ i : Fin 3, (r i - R₁ i) ^ l i * (r i - R₂ i) ^ m i) *
+        (K * Real.exp (-γ * ∑ i : Fin 3, (r i - P i) ^ 2)) := by
+    have h1 : primitiveGTO α R₁ l r * primitiveGTO β R₂ m r =
+        ((∏ i : Fin 3, (r i - R₁ i) ^ l i) * (∏ i : Fin 3, (r i - R₂ i) ^ m i)) *
+          (Real.exp (-α * ∑ i : Fin 3, (r i - R₁ i) ^ 2) *
+            Real.exp (-β * ∑ i : Fin 3, (r i - R₂ i) ^ 2)) := by
+      simp only [primitiveGTO]
+      ring
+    rw [h1, ← Finset.prod_mul_distrib, h_exp r]
+  -- Per-term identity: each expanded monomial prefactor splits into a scalar coefficient
+  -- times the pure moment `∏ rᵢ^(aᵢ+bᵢ)`.
+  have hterm : ∀ (a b : Fin 3 → ℕ) (r : ℝ³),
+      ((∏ i : Fin 3, (r i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) * ((l i).choose (a i) : ℝ) *
+            ((r i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ))) *
+          Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) * coulomb r (C - P) =
+      (∏ i : Fin 3, ((l i).choose (a i) : ℝ) * ((m i).choose (b i) : ℝ) *
+          (P i - R₁ i) ^ (l i - a i) * (P i - R₂ i) ^ (m i - b i)) *
+        ((∏ i : Fin 3, (r i) ^ (a i + b i)) * Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2) *
+          coulomb r (C - P)) := by
+    intro a b r
+    have hper : ∀ i : Fin 3, (r i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) *
+        ((l i).choose (a i) : ℝ) *
+          ((r i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ)) =
+        (((l i).choose (a i) : ℝ) * ((m i).choose (b i) : ℝ) *
+          (P i - R₁ i) ^ (l i - a i) * (P i - R₂ i) ^ (m i - b i)) * (r i) ^ (a i + b i) := by
+      intro i
+      rw [pow_add]
+      ring
+    rw [Finset.prod_congr rfl (fun i _ => hper i), Finset.prod_mul_distrib]
+    ring
+  -- Integrability of each expanded summand (for `integral_finsetSum`).
+  have hint : ∀ a b : Fin 3 → ℕ, Integrable (fun r : ℝ³ =>
+      ((∏ i : Fin 3, (r i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) * ((l i).choose (a i) : ℝ) *
+            ((r i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ))) *
+          Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) * coulomb r (C - P)) volume := by
+    intro a b
+    rw [show (fun r : ℝ³ => ((∏ i : Fin 3, (r i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) *
+          ((l i).choose (a i) : ℝ) *
+            ((r i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ))) *
+          Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) * coulomb r (C - P)) =
+      fun r : ℝ³ => (∏ i : Fin 3, ((l i).choose (a i) : ℝ) * ((m i).choose (b i) : ℝ) *
+          (P i - R₁ i) ^ (l i - a i) * (P i - R₂ i) ^ (m i - b i)) *
+        ((∏ i : Fin 3, (r i) ^ (a i + b i)) * Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2) *
+          coulomb r (C - P)) from funext (fun r => hterm a b r)]
+    exact (integrable_poly_gauss_coulomb (fun i => a i + b i) γ hγpos (C - P)).const_mul _
+  -- Each expanded summand integrates to the coefficient times a Coulomb moment.
+  have hint_eq : ∀ a b : Fin 3 → ℕ,
+      (∫ r : ℝ³, ((∏ i : Fin 3, (r i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) *
+            ((l i).choose (a i) : ℝ) *
+              ((r i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ))) *
+          Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) * coulomb r (C - P)) =
+      (∏ i : Fin 3, ((l i).choose (a i) : ℝ) * ((m i).choose (b i) : ℝ) *
+          (P i - R₁ i) ^ (l i - a i) * (P i - R₂ i) ^ (m i - b i)) *
+        coulombMomentν (fun i : Fin 3 => a i + b i) γ (C - P) := by
+    intro a b
+    rw [show (∫ r : ℝ³, ((∏ i : Fin 3, (r i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) *
+          ((l i).choose (a i) : ℝ) *
+            ((r i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ))) *
+          Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) * coulomb r (C - P)) =
+      (∫ r : ℝ³, (∏ i : Fin 3, ((l i).choose (a i) : ℝ) * ((m i).choose (b i) : ℝ) *
+          (P i - R₁ i) ^ (l i - a i) * (P i - R₂ i) ^ (m i - b i)) *
+        ((∏ i : Fin 3, (r i) ^ (a i + b i)) * Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2) *
+          coulomb r (C - P))) from
+      integral_congr_ae (Filter.Eventually.of_forall (fun r => hterm a b r))]
+    rw [integral_const_mul]
+    rfl
+  -- Binomial expansion of the translated polynomial prefactor.
+  have hexpand : ∀ x : ℝ³,
+      (∏ i : Fin 3, (x i + (P i - R₁ i)) ^ l i * (x i + (P i - R₂ i)) ^ m i) =
+      ∑ a ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (l i + 1)),
+        ∑ b ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (m i + 1)),
+          ∏ i : Fin 3, ((x i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) * ((l i).choose (a i) : ℝ) *
+            ((x i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ))) := by
+    intro x
+    calc ∏ i : Fin 3, (x i + (P i - R₁ i)) ^ l i * (x i + (P i - R₂ i)) ^ m i
+        = ∏ i : Fin 3, ((∑ a ∈ Finset.range (l i + 1),
+              (x i) ^ a * (P i - R₁ i) ^ (l i - a) * ((l i).choose a : ℝ)) *
+            (∑ b ∈ Finset.range (m i + 1),
+              (x i) ^ b * (P i - R₂ i) ^ (m i - b) * ((m i).choose b : ℝ))) := by
+          refine Finset.prod_congr rfl (fun i _ => ?_)
+          rw [add_pow, add_pow]
+      _ = ∏ i : Fin 3, ∑ a ∈ Finset.range (l i + 1), ∑ b ∈ Finset.range (m i + 1),
+            ((x i) ^ a * (P i - R₁ i) ^ (l i - a) * ((l i).choose a : ℝ) *
+              ((x i) ^ b * (P i - R₂ i) ^ (m i - b) * ((m i).choose b : ℝ))) := by
+          refine Finset.prod_congr rfl (fun i _ => ?_)
+          rw [Finset.sum_mul_sum]
+      _ = ∑ a ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (l i + 1)),
+            ∏ i : Fin 3, ∑ b ∈ Finset.range (m i + 1),
+              ((x i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) * ((l i).choose (a i) : ℝ) *
+                ((x i) ^ b * (P i - R₂ i) ^ (m i - b) * ((m i).choose b : ℝ))) :=
+          Finset.prod_univ_sum _ _
+      _ = ∑ a ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (l i + 1)),
+            ∑ b ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (m i + 1)),
+              ∏ i : Fin 3, ((x i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) *
+                ((l i).choose (a i) : ℝ) *
+                  ((x i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ))) := by
+          refine Finset.sum_congr rfl (fun a _ => ?_)
+          exact Finset.prod_univ_sum _ _
+  unfold nuclearAttraction
+  calc (∫ r : ℝ³, primitiveGTO α R₁ l r * coulomb r C * primitiveGTO β R₂ m r)
+      = (∫ r : ℝ³, (primitiveGTO α R₁ l r * primitiveGTO β R₂ m r) * coulomb r C) :=
+        integral_congr_ae (Filter.Eventually.of_forall (fun r => by ring))
+    _ = K * (∫ r : ℝ³, ((∏ i : Fin 3, (r i - R₁ i) ^ l i * (r i - R₂ i) ^ m i) *
+          Real.exp (-γ * ∑ i : Fin 3, (r i - P i) ^ 2)) * coulomb r C) := by
+        rw [show (∫ r : ℝ³, (primitiveGTO α R₁ l r * primitiveGTO β R₂ m r) * coulomb r C) =
+            (∫ r : ℝ³, K * (((∏ i : Fin 3, (r i - R₁ i) ^ l i * (r i - R₂ i) ^ m i) *
+              Real.exp (-γ * ∑ i : Fin 3, (r i - P i) ^ 2)) * coulomb r C)) from
+          integral_congr_ae (Filter.Eventually.of_forall (fun r => by simp only [h_prod r]; ring)),
+          integral_const_mul]
+    -- Translate `r ↦ r - P`, moving the Gaussian to the origin and the nucleus to `C - P`.
+    _ = K * (∫ r : ℝ³, ((∏ i : Fin 3, (r i + (P i - R₁ i)) ^ l i *
+          (r i + (P i - R₂ i)) ^ m i) *
+          Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) * coulomb r (C - P)) := by
+        congr 1
+        have h_trans := integral_sub_right_eq_self (μ := (volume : Measure ℝ³))
+          (fun x : ℝ³ => ((∏ i : Fin 3, (x i + (P i - R₁ i)) ^ l i *
+              (x i + (P i - R₂ i)) ^ m i) *
+            Real.exp (-γ * ∑ i : Fin 3, (x i) ^ 2)) * coulomb x (C - P)) P
+        rw [← h_trans]
+        refine integral_congr_ae (Filter.Eventually.of_forall (fun r => ?_))
+        have e1 : ∀ i : Fin 3, r i - P i + (P i - R₁ i) = r i - R₁ i := fun i => by ring
+        have e2 : ∀ i : Fin 3, r i - P i + (P i - R₂ i) = r i - R₂ i := fun i => by ring
+        simp only [Pi.sub_apply, e1, e2, coulomb_sub_sub P r C]
+    -- Binomial-expand the polynomial, swap the finite sums with the integral, evaluate.
+    _ = K * ∑ a ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (l i + 1)),
+          ∑ b ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (m i + 1)),
+            (∏ i : Fin 3, ((l i).choose (a i) : ℝ) * ((m i).choose (b i) : ℝ) *
+              (P i - R₁ i) ^ (l i - a i) * (P i - R₂ i) ^ (m i - b i)) *
+              coulombMomentν (fun i : Fin 3 => a i + b i) γ (C - P) := by
+        congr 1
+        rw [show (∫ r : ℝ³, ((∏ i : Fin 3, (r i + (P i - R₁ i)) ^ l i *
+              (r i + (P i - R₂ i)) ^ m i) *
+            Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) * coulomb r (C - P)) =
+            (∫ r : ℝ³, ∑ a ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (l i + 1)),
+              ∑ b ∈ Fintype.piFinset (fun i : Fin 3 => Finset.range (m i + 1)),
+                ((∏ i : Fin 3, (r i) ^ (a i) * (P i - R₁ i) ^ (l i - a i) *
+                    ((l i).choose (a i) : ℝ) *
+                      ((r i) ^ (b i) * (P i - R₂ i) ^ (m i - b i) * ((m i).choose (b i) : ℝ))) *
+                  Real.exp (-γ * ∑ i : Fin 3, (r i) ^ 2)) * coulomb r (C - P)) from
+          integral_congr_ae (Filter.Eventually.of_forall (fun r => by
+            simp only [hexpand r, Finset.sum_mul]))]
+        rw [integral_finsetSum _ (fun a _ => integrable_finsetSum _ (fun b _ => hint a b))]
+        refine Finset.sum_congr rfl (fun a _ => ?_)
+        rw [integral_finsetSum _ (fun b _ => hint a b)]
+        refine Finset.sum_congr rfl (fun b _ => ?_)
+        exact hint_eq a b
 
 /-- Closed form of the two-electron repulsion integral for four primitive GTOs of general angular
 momentum. Both bra and ket are localized by the Gaussian product theorem (centers `P`, `Q`), the
