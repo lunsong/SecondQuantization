@@ -1,4 +1,5 @@
 import SecondQuantization.GTO.Nuclear
+import Mathlib.Analysis.Calculus.LineDeriv.IntegrationByParts
 
 /-!
 # Electron-repulsion integrals
@@ -921,7 +922,561 @@ lemma eriMomentν_succ_left (ν μ : Fin 3 → ℕ) (p q : ℝ) (hp : 0 < p) (hq
     eriMomentν (Function.update ν i (ν i + 1)) μ p q W =
       (ν i : ℝ) / (2 * p) * eriMomentν (Function.update ν i (ν i - 1)) μ p q W
         + (1 / (2 * p))
-            * deriv (fun x => eriMomentν ν μ p q (Function.update W i x)) (W i) := by sorry
+            * deriv (fun x => eriMomentν ν μ p q (Function.update W i x)) (W i) := by
+  -- ## Step 1: Coulomb symmetry and the inner `r₂`-integral as a one-electron moment
+  have h_coul : ∀ (W' r₁ r₂ : ℝ³), coulomb r₁ (r₂ - W') = coulomb r₂ (r₁ + W') := by
+    intro W' r₁ r₂
+    show 1 / √(∑ i, (r₁ i - (r₂ - W') i) ^ 2) = 1 / √(∑ i, (r₂ i - (r₁ + W') i) ^ 2)
+    refine congr_arg (fun t => 1 / √t) ?_
+    exact Finset.sum_congr rfl fun i _ => by simp only [Pi.sub_apply, Pi.add_apply]; ring
+  have h_rep : ∀ (ν' : Fin 3 → ℕ) (W' : ℝ³), eriMomentν ν' μ p q W' =
+      ∫ r₁, (∏ i, r₁ i ^ ν' i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        coulombMomentν μ q (r₁ + W') := by
+    intro ν' W'
+    unfold eriMomentν coulombMomentν
+    refine integral_congr_ae ?_
+    filter_upwards with r₁
+    rw [show (∫ r₂ : ℝ³, (∏ i, r₁ i ^ ν' i) * (∏ i, r₂ i ^ μ i) *
+          Real.exp (-p * ∑ i, (r₁ i) ^ 2) * Real.exp (-q * ∑ i, (r₂ i) ^ 2) *
+          coulomb r₁ (r₂ - W')) =
+        (∏ i, r₁ i ^ ν' i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+          (∫ r₂ : ℝ³, (∏ i, r₂ i ^ μ i) * Real.exp (-q * ∑ i, (r₂ i) ^ 2) *
+            coulomb r₁ (r₂ - W')) from by
+      rw [show (∫ r₂ : ℝ³, (∏ i, r₁ i ^ ν' i) * (∏ i, r₂ i ^ μ i) *
+            Real.exp (-p * ∑ i, (r₁ i) ^ 2) * Real.exp (-q * ∑ i, (r₂ i) ^ 2) *
+            coulomb r₁ (r₂ - W')) =
+          (∫ r₂ : ℝ³, ((∏ i, r₁ i ^ ν' i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2)) *
+            ((∏ i, r₂ i ^ μ i) * Real.exp (-q * ∑ i, (r₂ i) ^ 2) *
+              coulomb r₁ (r₂ - W'))) from
+        integral_congr_ae (Filter.Eventually.of_forall fun r₂ => by ring), integral_const_mul]]
+    congr 1
+    exact integral_congr_ae (Filter.Eventually.of_forall fun r₂ => by
+      show (∏ i, r₂ i ^ μ i) * Real.exp (-q * ∑ i, (r₂ i) ^ 2) * coulomb r₁ (r₂ - W') =
+        (∏ i, r₂ i ^ μ i) * Real.exp (-q * ∑ i, (r₂ i) ^ 2) * coulomb r₂ (r₁ + W')
+      rw [h_coul W' r₁ r₂])
+  -- ## Step 2: growth constants and the dominating function
+  set M : ℕ := (∑ j : Fin 3, (μ j + 1)) + (∑ j : Fin 3, ν j) + 1 with hM
+  have hνM : ∀ j : Fin 3, ν j ≤ M := by
+    intro j
+    have h : ν j ≤ ∑ j : Fin 3, ν j :=
+      Finset.single_le_sum (fun i _ => Nat.zero_le _) (Finset.mem_univ j)
+    simp only [hM]; omega
+  have hμM : ∀ j : Fin 3, μ j + 1 ≤ M := by
+    intro j
+    have h : μ j + 1 ≤ ∑ j : Fin 3, (μ j + 1) :=
+      Finset.single_le_sum (f := fun j : Fin 3 => μ j + 1) (fun i _ => Nat.zero_le _)
+        (Finset.mem_univ j)
+    simp only [hM]; omega
+  have hν1M : ∀ j : Fin 3, ν j + 1 ≤ M := by
+    intro j
+    have h : ν j ≤ ∑ j : Fin 3, ν j :=
+      Finset.single_le_sum (fun i _ => Nat.zero_le _) (Finset.mem_univ j)
+    simp only [hM]; omega
+  set KW : ℝ := (∏ j : Fin 3, (2 + |W j|) ^ M) * 2 ^ M with hKW
+  have hKW_nn : 0 ≤ KW := by rw [hKW]; positivity
+  set Kder : ℝ := (μ i : ℝ) * coulombMomentνGrowth (Function.update μ i (μ i - 1)) q +
+      2 * q * coulombMomentνGrowth (Function.update μ i (μ i + 1)) q with hKder
+  have hKder_nn : 0 ≤ Kder := by
+    rw [hKder]
+    exact add_nonneg (mul_nonneg (Nat.cast_nonneg _)
+      (coulombMomentνGrowth_nonneg _ _)) (mul_nonneg (by positivity)
+      (coulombMomentνGrowth_nonneg _ _))
+  set Ca : ℝ := coulombMomentνGrowth (Function.update μ i (μ i + 1)) q * KW with hCa
+  set Cb : ℝ := coulombMomentνGrowth (Function.update μ i (μ i - 1)) q * KW with hCb
+  set Cμ : ℝ := coulombMomentνGrowth μ q * KW with hCμ
+  set Cd : ℝ := Kder * KW with hCd
+  have hCa_nonneg : 0 ≤ Ca :=
+    mul_nonneg (coulombMomentνGrowth_nonneg _ _) hKW_nn
+  set C : ℝ := max (max (max Ca Cb) Cμ) Cd with hC
+  have hCa_le : Ca ≤ C := le_trans (le_max_left _ _) (le_trans (le_max_left _ _) (le_max_left _ _))
+  have hCb_le : Cb ≤ C := le_trans (le_max_right _ _) (le_trans (le_max_left _ _) (le_max_left _ _))
+  have hCμ_le : Cμ ≤ C := le_trans (le_max_right _ _) (le_max_left _ _)
+  have hCd_le : Cd ≤ C := le_max_right _ _
+  have hC_nn : 0 ≤ C := le_trans hCa_nonneg hCa_le
+  set bnd : ℝ³ → ℝ := fun r₁ =>
+      ∏ j : Fin 3, ((1 + |r₁ j|) ^ (2 * M) * Real.exp (-p * (r₁ j) ^ 2)) with hbnd
+  have hbnd_nn : ∀ r₁, 0 ≤ bnd r₁ := fun r₁ => by rw [hbnd]; positivity
+  have h1d : Integrable (fun x : ℝ => (1 + |x|) ^ (2 * M) * Real.exp (-p * x ^ 2)) volume := by
+    have h := integrable_one_add_abs_pow_mul_abs_pow_exp_1d (2 * M) 0 p hp
+    simpa using h
+  have hbnd_int : Integrable bnd volume := by
+    rw [hbnd]
+    exact MeasureTheory.Integrable.fintype_prod (ι := Fin 3) (𝕜 := ℝ) (E := ℝ)
+      (μ := fun _ => volume) (fun _ => h1d)
+  have hexp_sum : ∀ (c : ℝ) (x : ℝ³),
+      Real.exp (c * ∑ i, (x i) ^ 2) = ∏ i : Fin 3, Real.exp (c * (x i) ^ 2) := by
+    intro c x
+    rw [Finset.mul_sum, Real.exp_sum]
+  have hbnd_eq : ∀ r₁ : ℝ³, bnd r₁ = (∏ i : Fin 3, (1 + |r₁ i|) ^ M) *
+      ((∏ i : Fin 3, (1 + |r₁ i|) ^ M) * Real.exp (-p * ∑ i, (r₁ i) ^ 2)) := by
+    intro r₁
+    rw [hbnd]
+    calc (∏ j : Fin 3, ((1 + |r₁ j|) ^ (2 * M) * Real.exp (-p * (r₁ j) ^ 2)))
+        = ∏ j : Fin 3, ((1 + |r₁ j|) ^ M *
+            ((1 + |r₁ j|) ^ M * Real.exp (-p * (r₁ j) ^ 2))) := by
+          refine Finset.prod_congr rfl fun j _ => ?_
+          rw [show 2 * M = M + M from by ring, pow_add]
+          ring
+      _ = (∏ j : Fin 3, (1 + |r₁ j|) ^ M) *
+            ∏ j : Fin 3, ((1 + |r₁ j|) ^ M * Real.exp (-p * (r₁ j) ^ 2)) :=
+          Finset.prod_mul_distrib
+      _ = (∏ j : Fin 3, (1 + |r₁ j|) ^ M) *
+            ((∏ j : Fin 3, (1 + |r₁ j|) ^ M) * ∏ j : Fin 3, Real.exp (-p * (r₁ j) ^ 2)) := by
+          rw [Finset.prod_mul_distrib]
+      _ = (∏ j : Fin 3, (1 + |r₁ j|) ^ M) *
+            ((∏ j : Fin 3, (1 + |r₁ j|) ^ M) * Real.exp (-p * ∑ j, (r₁ j) ^ 2)) := by
+          rw [← hexp_sum (-p) r₁]
+  have hmeas_deriv : Measurable fun D : ℝ³ =>
+      deriv (fun z => coulombMomentν μ q (Function.update D i z)) (D i) := by
+    have hfun : (fun D : ℝ³ =>
+        deriv (fun z => coulombMomentν μ q (Function.update D i z)) (D i)) =
+        fun D : ℝ³ =>
+          (μ i : ℝ) * coulombMomentν (Function.update μ i (μ i - 1)) q D -
+            2 * q * coulombMomentν (Function.update μ i (μ i + 1)) q D :=
+      funext fun D => deriv_coulombMomentν_update_eq μ q hq i D
+    rw [hfun]
+    exact (((measurable_coulombMomentν _ q).const_mul _).sub
+      ((measurable_coulombMomentν _ q).const_mul _))
+  -- ## Step 3: pointwise domination of the moment integrands
+  have hmoment_le (κ : Fin 3 → ℕ) (hκ : ∀ j, κ j ≤ M) (r₁ : ℝ³) :
+      |(∏ i, r₁ i ^ κ i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) * coulombMomentν μ q (r₁ + W)| ≤
+        (coulombMomentνGrowth μ q * KW) * bnd r₁ := by
+    have hA := prod_abs_pow_le_prod_one_add_abs_pow κ M hκ r₁
+    have hB := prod_one_add_abs_add_le μ M (fun j => by have := hμM j; omega) r₁ W
+    have hg := coulombMomentν_abs_le μ q hq (r₁ + W)
+    have hgnn := coulombMomentνGrowth_nonneg μ q
+    have hXnn : 0 ≤ ∏ i : Fin 3, (1 + |r₁ i|) ^ M := Finset.prod_nonneg fun i _ => by positivity
+    have hEnn : 0 ≤ Real.exp (-p * ∑ i, (r₁ i) ^ 2) := Real.exp_nonneg _
+    have hB' : (∏ j : Fin 3, (1 + |(r₁ + W) j|) ^ (μ j)) ≤
+        KW * ∏ j : Fin 3, (1 + |r₁ j|) ^ M := by
+      refine hB.trans ?_
+      rw [hKW]
+      refine mul_le_mul_of_nonneg_right ?_ hXnn
+      exact le_mul_of_one_le_right (Finset.prod_nonneg fun j _ => by positivity)
+        (one_le_pow₀ (by norm_num : (1:ℝ) ≤ 2))
+    rw [abs_mul, abs_mul, abs_of_nonneg hEnn, Finset.abs_prod]
+    simp only [abs_pow]
+    calc (∏ i : Fin 3, |r₁ i| ^ κ i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+          |coulombMomentν μ q (r₁ + W)|
+        ≤ (∏ i : Fin 3, |r₁ i| ^ κ i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+            (coulombMomentνGrowth μ q * ∏ j : Fin 3, (1 + |(r₁ + W) j|) ^ (μ j)) :=
+          mul_le_mul_of_nonneg_left hg (by positivity)
+      _ ≤ (∏ i : Fin 3, (1 + |r₁ i|) ^ M) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+            (coulombMomentνGrowth μ q * (KW * ∏ i : Fin 3, (1 + |r₁ i|) ^ M)) := by
+          refine mul_le_mul (mul_le_mul_of_nonneg_right hA hEnn)
+            (mul_le_mul_of_nonneg_left hB' hgnn) (by positivity) (by positivity)
+      _ = (coulombMomentνGrowth μ q * KW) * bnd r₁ := by
+          rw [hbnd_eq r₁]
+          ring
+  -- ## Step 4: pointwise domination of the derivative integrand
+  have hderiv_le (r₁ : ℝ³) :
+      |(∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) ((r₁ + W) i)| ≤
+        Cd * bnd r₁ := by
+    have hA := prod_abs_pow_le_prod_one_add_abs_pow ν M hνM r₁
+    have hB := prod_one_add_abs_add_le (fun j => μ j + 1) M hμM r₁ W
+    have hg := deriv_coulombMomentν_abs_le μ q hq i (r₁ + W)
+    have hXnn : 0 ≤ ∏ i : Fin 3, (1 + |r₁ i|) ^ M := Finset.prod_nonneg fun i _ => by positivity
+    have hEnn : 0 ≤ Real.exp (-p * ∑ i, (r₁ i) ^ 2) := Real.exp_nonneg _
+    have hB' : (∏ j : Fin 3, (1 + |(r₁ + W) j|) ^ (μ j + 1)) ≤
+        KW * ∏ j : Fin 3, (1 + |r₁ j|) ^ M := by
+      refine hB.trans ?_
+      rw [hKW]
+      refine mul_le_mul_of_nonneg_right ?_ hXnn
+      exact le_mul_of_one_le_right (Finset.prod_nonneg fun j _ => by positivity)
+        (one_le_pow₀ (by norm_num : (1:ℝ) ≤ 2))
+    rw [abs_mul, abs_mul, abs_of_nonneg hEnn, Finset.abs_prod]
+    simp only [abs_pow]
+    calc (∏ i : Fin 3, |r₁ i| ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+          |deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) ((r₁ + W) i)|
+        ≤ (∏ i : Fin 3, |r₁ i| ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+            (Kder * ∏ j : Fin 3, (1 + |(r₁ + W) j|) ^ (μ j + 1)) :=
+          mul_le_mul_of_nonneg_left hg (by positivity)
+      _ ≤ (∏ i : Fin 3, (1 + |r₁ i|) ^ M) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+            (Kder * (KW * ∏ i : Fin 3, (1 + |r₁ i|) ^ M)) := by
+          refine mul_le_mul (mul_le_mul_of_nonneg_right hA hEnn)
+            (mul_le_mul_of_nonneg_left hB' hKder_nn) (by positivity) (by positivity)
+      _ = Cd * bnd r₁ := by
+          rw [hbnd_eq r₁, hCd]
+          ring
+  -- ## Step 5: integrability of the pieces
+  have h_int_moment (κ : Fin 3 → ℕ) (hκ : ∀ j, κ j ≤ M)
+      (hCκ : coulombMomentνGrowth μ q * KW ≤ C) :
+      Integrable (fun r₁ : ℝ³ => (∏ i, r₁ i ^ κ i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        coulombMomentν μ q (r₁ + W)) volume := by
+    refine (hbnd_int.const_mul C).mono' ?_ ?_
+    · refine Measurable.aestronglyMeasurable ?_
+      exact (by fun_prop : Measurable fun r₁ : ℝ³ =>
+        (∏ i, r₁ i ^ κ i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2)).mul
+        ((measurable_coulombMomentν μ q).comp (by fun_prop : Measurable fun r₁ : ℝ³ => r₁ + W))
+    · filter_upwards with r₁
+      exact (hmoment_le κ hκ r₁).trans (mul_le_mul_of_nonneg_right hCκ (hbnd_nn r₁))
+  have h_int_deriv :
+      Integrable (fun r₁ : ℝ³ => (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) ((r₁ + W) i))
+        volume := by
+    refine (hbnd_int.const_mul C).mono' ?_ ?_
+    · refine Measurable.aestronglyMeasurable ?_
+      exact (by fun_prop : Measurable fun r₁ : ℝ³ =>
+        (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2)).mul
+        (hmeas_deriv.comp (by fun_prop : Measurable fun r₁ : ℝ³ => r₁ + W))
+    · filter_upwards with r₁
+      exact (hderiv_le r₁).trans (mul_le_mul_of_nonneg_right hCd_le (hbnd_nn r₁))
+  -- ## Step 6: the derivative identity by dominated differentiation
+  have h_hasDerivAt : HasDerivAt (fun y => ∫ r₁, (∏ i, r₁ i ^ ν i) *
+        Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        coulombMomentν μ q (Function.update (r₁ + W) i (r₁ i + y)))
+      (∫ r₁, (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) ((r₁ + W) i))
+      (W i) := by
+    have hderiv_ball (y : ℝ) (hy : y ∈ Metric.ball (W i) 1) (r₁ : ℝ³) :
+        |deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) (r₁ i + y)| ≤
+          Kder * KW * ∏ j : Fin 3, (1 + |r₁ j|) ^ M := by
+      have hD : deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) (r₁ i + y) =
+          deriv (fun z => coulombMomentν μ q
+            (Function.update (Function.update (r₁ + W) i (r₁ i + y)) i z))
+            ((Function.update (r₁ + W) i (r₁ i + y)) i) := by
+        rw [Function.update_self]
+        congr 1
+        funext z
+        rw [show Function.update (Function.update (r₁ + W) i (r₁ i + y)) i z =
+          Function.update (r₁ + W) i z from by
+            by_cases hz : z = i <;> simp [hz]]
+      rw [hD, hKder]
+      have hg := deriv_coulombMomentν_abs_le μ q hq i (Function.update (r₁ + W) i (r₁ i + y))
+      have hy' : |r₁ i + y| ≤ |r₁ i + W i| + 1 := by
+        have h2 := Metric.mem_ball.mp hy
+        rw [Real.dist_eq] at h2
+        have h4 := abs_add_le (r₁ i + W i) (y - W i)
+        have h5 : r₁ i + W i + (y - W i) = r₁ i + y := by ring
+        rw [h5] at h4
+        linarith [h2.le]
+      have hfac : ∀ j : Fin 3,
+          (1 + |Function.update (r₁ + W) i (r₁ i + y) j|) ^ (μ j + 1) ≤
+            2 ^ (μ j + 1) * (1 + |r₁ j + W j|) ^ (μ j + 1) := by
+        intro j
+        have h1 : 1 + |Function.update (r₁ + W) i (r₁ i + y) j| ≤ 2 * (1 + |r₁ j + W j|) := by
+          by_cases hj : j = i
+          · rw [hj, Function.update_self]
+            linarith [hy', abs_nonneg (r₁ i + W i)]
+          · rw [Function.update_of_ne hj]
+            simp only [Pi.add_apply]
+            linarith [abs_nonneg (r₁ j + W j)]
+        calc (1 + |Function.update (r₁ + W) i (r₁ i + y) j|) ^ (μ j + 1)
+            ≤ (2 * (1 + |r₁ j + W j|)) ^ (μ j + 1) := pow_le_pow_left₀ (by positivity) h1 _
+          _ = 2 ^ (μ j + 1) * (1 + |r₁ j + W j|) ^ (μ j + 1) := mul_pow _ _ _
+      have h2M : (∏ j : Fin 3, (2 : ℝ) ^ (μ j + 1)) ≤ (2 : ℝ) ^ M := by
+        rw [Finset.prod_pow_eq_pow_sum]
+        exact pow_le_pow_right₀ (by norm_num) (by simp only [hM]; omega)
+      have hmain : (∏ j : Fin 3,
+            (1 + |Function.update (r₁ + W) i (r₁ i + y) j|) ^ (μ j + 1)) ≤
+          KW * ∏ j : Fin 3, (1 + |r₁ j|) ^ M := by
+        refine (Finset.prod_le_prod (fun j _ => by positivity) fun j _ => hfac j).trans ?_
+        rw [Finset.prod_mul_distrib]
+        refine (mul_le_mul (a := ∏ j : Fin 3, 2 ^ (μ j + 1)) (b := 2 ^ M)
+          (c := ∏ j : Fin 3, (1 + |r₁ j + W j|) ^ (μ j + 1))
+          (d := (∏ j : Fin 3, (2 + |W j|) ^ M) * ∏ j : Fin 3, (1 + |r₁ j|) ^ M)
+          h2M (prod_one_add_abs_add_le (fun j => μ j + 1) M hμM r₁ W)
+          (by positivity) (by positivity)).trans_eq ?_
+        rw [hKW]
+        ring
+      refine hg.trans ?_
+      have hKnn : (0 : ℝ) ≤ (μ i : ℝ) * coulombMomentνGrowth (Function.update μ i (μ i - 1)) q +
+          2 * q * coulombMomentνGrowth (Function.update μ i (μ i + 1)) q := by positivity
+      rw [show ((μ i : ℝ) * coulombMomentνGrowth (Function.update μ i (μ i - 1)) q +
+            2 * q * coulombMomentνGrowth (Function.update μ i (μ i + 1)) q) * KW *
+            ∏ j : Fin 3, (1 + |r₁ j|) ^ M =
+          ((μ i : ℝ) * coulombMomentνGrowth (Function.update μ i (μ i - 1)) q +
+            2 * q * coulombMomentνGrowth (Function.update μ i (μ i + 1)) q) *
+            (KW * ∏ j : Fin 3, (1 + |r₁ j|) ^ M) from mul_assoc _ _ _]
+      exact mul_le_mul_of_nonneg_left hmain hKnn
+    refine (hasDerivAt_integral_of_dominated_loc_of_deriv_le
+      (μ := (volume : Measure ℝ³)) (x₀ := W i) (s := Metric.ball (W i) 1)
+      (F := fun y r₁ => (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        coulombMomentν μ q (Function.update (r₁ + W) i (r₁ i + y)))
+      (F' := fun y r₁ => (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) (r₁ i + y))
+      (bound := fun r₁ => C * bnd r₁) (Metric.ball_mem_nhds (W i) one_pos)
+      ?hF_meas ?hF_int ?hF'_meas ?h_bound (hbnd_int.const_mul C) ?h_diff).2
+    · -- `hF_meas`
+      refine Filter.Eventually.of_forall fun y => ?_
+      refine Measurable.aestronglyMeasurable ((by fun_prop : Measurable fun r₁ : ℝ³ =>
+        (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2)).mul ?_)
+      refine (measurable_coulombMomentν μ q).comp ?_
+      rw [measurable_pi_iff]
+      intro j
+      by_cases hj : j = i
+      · rw [hj]; simp only [Function.update_self]; fun_prop
+      · simp only [Function.update_of_ne hj]; fun_prop
+    · -- `hF_int`
+      have hfun : (fun r₁ : ℝ³ => (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+          coulombMomentν μ q (Function.update (r₁ + W) i (r₁ i + W i))) =
+          (fun r₁ : ℝ³ => (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+            coulombMomentν μ q (r₁ + W)) := by
+        funext r₁
+        have h : Function.update (r₁ + W) i (r₁ i + W i) = r₁ + W := by
+          rw [show r₁ i + W i = (r₁ + W) i from rfl, Function.update_eq_self]
+        rw [h]
+      rw [hfun]
+      exact h_int_moment ν hνM hCμ_le
+    · -- `hF'_meas`
+      refine Measurable.aestronglyMeasurable ?_
+      exact (by fun_prop : Measurable fun r₁ : ℝ³ =>
+        (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2)).mul
+        (hmeas_deriv.comp (by fun_prop : Measurable fun r₁ : ℝ³ => r₁ + W))
+    · -- `h_bound`
+      refine Filter.Eventually.of_forall fun r₁ => ?_
+      intro y hy
+      rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_nonneg (Real.exp_nonneg _), Finset.abs_prod]
+      simp only [abs_pow]
+      have hA := prod_abs_pow_le_prod_one_add_abs_pow ν M hνM r₁
+      have hXnn : 0 ≤ ∏ i : Fin 3, (1 + |r₁ i|) ^ M := Finset.prod_nonneg fun i _ => by positivity
+      have hEnn : 0 ≤ Real.exp (-p * ∑ i, (r₁ i) ^ 2) := Real.exp_nonneg _
+      calc (∏ i : Fin 3, |r₁ i| ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+            |deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) (r₁ i + y)|
+          ≤ (∏ i : Fin 3, |r₁ i| ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+              (Kder * KW * ∏ j : Fin 3, (1 + |r₁ j|) ^ M) :=
+            mul_le_mul_of_nonneg_left (hderiv_ball y hy r₁) (by positivity)
+        _ ≤ (∏ i : Fin 3, (1 + |r₁ i|) ^ M) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+              (Kder * KW * ∏ i : Fin 3, (1 + |r₁ i|) ^ M) :=
+            mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hA hEnn) (by positivity)
+        _ ≤ C * bnd r₁ := by
+            have hCK : Kder * KW ≤ C := by rw [← hCd]; exact hCd_le
+            rw [hbnd_eq r₁]
+            have h1 : (∏ i : Fin 3, (1 + |r₁ i|) ^ M) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+                  (Kder * KW * ∏ i : Fin 3, (1 + |r₁ i|) ^ M) =
+                (Kder * KW) * ((∏ i : Fin 3, (1 + |r₁ i|) ^ M) *
+                  ((∏ i : Fin 3, (1 + |r₁ i|) ^ M) * Real.exp (-p * ∑ i, (r₁ i) ^ 2))) := by
+              ring
+            rw [h1]
+            exact mul_le_mul_of_nonneg_right hCK (by positivity)
+    · -- `h_diff`
+      refine Filter.Eventually.of_forall fun r₁ => ?_
+      intro y hy
+      have h2 : HasDerivAt (fun z : ℝ => coulombMomentν μ q (Function.update (r₁ + W) i z))
+          (deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) (r₁ i + y))
+          (r₁ i + y) := by
+        have hD : ∀ z : ℝ, Function.update (Function.update (r₁ + W) i (r₁ i + y)) i z =
+            Function.update (r₁ + W) i z := by
+          intro z
+          funext j
+          by_cases hj : j = i
+          · rw [hj, Function.update_self, Function.update_self]
+          · rw [Function.update_of_ne hj, Function.update_of_ne hj, Function.update_of_ne hj]
+        have h := hasDerivAt_coulombMomentν μ q hq i (Function.update (r₁ + W) i (r₁ i + y))
+        simp only [hD, Function.update_self] at h
+        rw [h.deriv]
+        exact h
+      have h1 : HasDerivAt (fun y : ℝ => r₁ i + y) 1 y := by
+        simpa using (hasDerivAt_id y).const_add (r₁ i)
+      have hcomp := h2.comp y h1
+      have hfin := hcomp.const_mul ((∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2))
+      refine hfin.congr_deriv ?_
+      ring
+  -- ## Step 7: identify the derivative of `eriMomentν` with the integral of Step 6
+  have h_deriv_eq : deriv (fun x => eriMomentν ν μ p q (Function.update W i x)) (W i) =
+      ∫ r₁, (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+        deriv (fun z => coulombMomentν μ q (Function.update (r₁ + W) i z)) ((r₁ + W) i) := by
+    have hfun : (fun x => eriMomentν ν μ p q (Function.update W i x)) =
+        fun y => ∫ r₁, (∏ i, r₁ i ^ ν i) * Real.exp (-p * ∑ i, (r₁ i) ^ 2) *
+          coulombMomentν μ q (Function.update (r₁ + W) i (r₁ i + y)) := by
+      funext y
+      rw [h_rep ν (Function.update W i y)]
+      refine integral_congr_ae ?_
+      filter_upwards with r₁
+      congr 2
+      funext j
+      by_cases hj : j = i
+      · rw [hj]; simp only [Pi.add_apply, Function.update_self]
+      · simp only [Pi.add_apply, Function.update_of_ne hj]
+    rw [hfun]
+    exact h_hasDerivAt.deriv
+  -- ## Step 8: integration by parts on the outer `r₁`-integral
+  set v : ℝ³ := Pi.single i 1 with hv
+  set Ffun : ℝ³ → ℝ := fun x => (∏ j, x j ^ ν j) * Real.exp (-p * ∑ j, (x j) ^ 2) with hFfun
+  set F'fun : ℝ³ → ℝ := fun x =>
+      (ν i : ℝ) * ((∏ j, x j ^ (Function.update ν i (ν i - 1)) j) *
+        Real.exp (-p * ∑ j, (x j) ^ 2))
+      - 2 * p * ((∏ j, x j ^ (Function.update ν i (ν i + 1)) j) *
+        Real.exp (-p * ∑ j, (x j) ^ 2)) with hF'fun
+  set Gfun : ℝ³ → ℝ := fun x => coulombMomentν μ q (x + W) with hGfun
+  set G'fun : ℝ³ → ℝ := fun x =>
+      deriv (fun z => coulombMomentν μ q (Function.update (x + W) i z)) ((x + W) i) with hG'fun
+  have h_prod_upd : ∀ (x : ℝ³) (k : ℕ),
+      (∏ j, x j ^ (Function.update ν i k) j) = (x i) ^ k * ∏ j ∈ Finset.univ \ {i}, x j ^ ν j := by
+    intro x k
+    rw [show (∏ j : Fin 3, x j ^ (Function.update ν i k) j) =
+        ∏ j, Function.update (fun j => x j ^ ν j) i (x i ^ k) j from by
+      refine Finset.prod_congr rfl fun j _ => ?_
+      by_cases hj : j = i <;> simp [hj, Function.update]]
+    rw [Finset.prod_update_of_mem (Finset.mem_univ i)]
+  have h_sum_base : ∀ x : ℝ³,
+      (∑ j : Fin 3, (x j) ^ 2) = (x i) ^ 2 + ∑ j ∈ Finset.univ \ {i}, (x j) ^ 2 := by
+    intro x
+    rw [show (∑ j : Fin 3, (x j) ^ 2) =
+        ∑ j, Function.update (fun j => (x j) ^ 2) i ((x i) ^ 2) j from by
+      refine Finset.sum_congr rfl fun j _ => ?_
+      by_cases hj : j = i <;> simp [hj, Function.update]]
+    rw [Finset.sum_update_of_mem (Finset.mem_univ i)]
+  have hF_deriv : ∀ x : ℝ³, HasLineDerivAt ℝ Ffun (F'fun x) x v := by
+    intro x
+    have h_update : ∀ t : ℝ, x + t • v = Function.update x i (x i + t) := by
+      intro t
+      funext j
+      by_cases hj : j = i
+      · subst hj
+        simp only [hv, Pi.add_apply, Pi.smul_apply, Pi.single_eq_same, smul_eq_mul, mul_one,
+          Function.update_self]
+      · simp only [hv, Pi.add_apply, Pi.smul_apply, Pi.single_eq_of_ne hj, smul_zero, add_zero,
+          Function.update_of_ne hj]
+    have h_prod_t : ∀ t : ℝ, (∏ j, (x + t • v) j ^ ν j) =
+        (x i + t) ^ (ν i) * ∏ j ∈ Finset.univ \ {i}, x j ^ ν j := by
+      intro t
+      rw [h_update t]
+      rw [show (∏ j : Fin 3, (Function.update x i (x i + t)) j ^ ν j) =
+          ∏ j, Function.update (fun j => x j ^ ν j) i ((x i + t) ^ (ν i)) j from by
+        refine Finset.prod_congr rfl fun j _ => ?_
+        by_cases hj : j = i <;> simp [hj, Function.update]]
+      rw [Finset.prod_update_of_mem (Finset.mem_univ i)]
+    have h_sum_t : ∀ t : ℝ, (∑ j, ((x + t • v) j) ^ 2) =
+        (x i + t) ^ 2 + ∑ j ∈ Finset.univ \ {i}, (x j) ^ 2 := by
+      intro t
+      rw [h_update t]
+      rw [show (∑ j : Fin 3, ((Function.update x i (x i + t)) j) ^ 2) =
+          ∑ j, Function.update (fun j => (x j) ^ 2) i ((x i + t) ^ 2) j from by
+        refine Finset.sum_congr rfl fun j _ => ?_
+        by_cases hj : j = i <;> simp [hj, Function.update]]
+      rw [Finset.sum_update_of_mem (Finset.mem_univ i)]
+    have h_line : (fun t : ℝ => Ffun (x + t • v)) =
+        fun t : ℝ => (x i + t) ^ (ν i) * (∏ j ∈ Finset.univ \ {i}, x j ^ ν j) *
+          Real.exp (-p * ((x i + t) ^ 2 + ∑ j ∈ Finset.univ \ {i}, (x j) ^ 2)) := by
+      funext t
+      simp only [hFfun]
+      rw [h_prod_t t, h_sum_t t]
+    have hbase : HasDerivAt (fun t : ℝ => x i + t) 1 0 := by
+      simpa using (hasDerivAt_id (0 : ℝ)).const_add (x i)
+    have hΦ : HasDerivAt
+        (fun t : ℝ => (x i + t) ^ (ν i) * (∏ j ∈ Finset.univ \ {i}, x j ^ ν j) *
+          Real.exp (-p * ((x i + t) ^ 2 + ∑ j ∈ Finset.univ \ {i}, (x j) ^ 2)))
+        (F'fun x) 0 := by
+      have hpow := hbase.pow (ν i)
+      have hconst : HasDerivAt (fun _ : ℝ => (∏ j ∈ Finset.univ \ {i}, x j ^ ν j)) 0 0 :=
+        hasDerivAt_const (0 : ℝ) _
+      have hprod := hpow.mul hconst
+      have hquad : HasDerivAt
+          (fun t : ℝ => -p * ((x i + t) ^ 2 + ∑ j ∈ Finset.univ \ {i}, (x j) ^ 2))
+          (-p * (2 * (x i + 0) * 1)) 0 := by
+        have h2 : HasDerivAt (fun t : ℝ => (x i + t) ^ 2)
+            ((2 : ℝ) * (x i + 0) ^ (2 - 1) * 1) 0 := hbase.pow 2
+        have h3 := (h2.const_add (∑ j ∈ Finset.univ \ {i}, (x j) ^ 2)).const_mul (-p)
+        have hfun : (fun t : ℝ => -p * ((x i + t) ^ 2 + ∑ j ∈ Finset.univ \ {i}, (x j) ^ 2)) =
+            fun y => -p * ((∑ j ∈ Finset.univ \ {i}, (x j) ^ 2) + (x i + y) ^ 2) := by
+          funext t; ring
+        have h3' : HasDerivAt
+            (fun y : ℝ => -p * ((∑ j ∈ Finset.univ \ {i}, (x j) ^ 2) + (x i + y) ^ 2))
+            (-p * (2 * (x i + 0) * 1)) 0 := by
+          refine h3.congr_deriv ?_
+          ring
+        rw [hfun]
+        exact h3'
+      have hall := hprod.mul hquad.exp
+      refine hall.congr_deriv ?_
+      simp only [hF'fun]
+      rw [h_prod_upd x (ν i - 1), h_prod_upd x (ν i + 1), h_sum_base x]
+      simp only [add_zero, Pi.pow_apply, Pi.mul_apply]
+      rw [show x i ^ (ν i + 1) = x i ^ (ν i) * x i from pow_succ _ _]
+      ring
+    show HasDerivAt (fun t : ℝ => Ffun (x + t • v)) (F'fun x) 0
+    rw [h_line]
+    exact hΦ
+  have hG_deriv : ∀ x : ℝ³, HasLineDerivAt ℝ Gfun (G'fun x) x v := by
+    intro x
+    have h_update : ∀ t : ℝ, (x + t • v) + W = Function.update (x + W) i ((x + W) i + t) := by
+      intro t
+      funext j
+      by_cases hj : j = i
+      · subst hj
+        simp only [hv, Pi.add_apply, Pi.smul_apply, Pi.single_eq_same, smul_eq_mul, mul_one,
+          Function.update_self]
+        ring
+      · simp only [hv, Pi.add_apply, Pi.smul_apply, Pi.single_eq_of_ne hj, smul_zero, add_zero,
+          Function.update_of_ne hj]
+    have hcm' : HasDerivAt (fun z => coulombMomentν μ q (Function.update (x + W) i z))
+        (G'fun x) ((x + W) i + 0) := by
+      have hcm := hasDerivAt_coulombMomentν μ q hq i (x + W)
+      have h1 : HasDerivAt (fun z => coulombMomentν μ q (Function.update (x + W) i z))
+          (deriv (fun z => coulombMomentν μ q (Function.update (x + W) i z)) ((x + W) i))
+          ((x + W) i) := hcm.congr_deriv hcm.deriv.symm
+      simpa only [hG'fun, add_zero] using h1
+    have hshift : HasDerivAt (fun t : ℝ => (x + W) i + t) 1 0 := by
+      simpa using (hasDerivAt_id (0 : ℝ)).const_add ((x + W) i)
+    have hcomp := hcm'.comp 0 hshift
+    show HasDerivAt (fun t : ℝ => Gfun (x + t • v)) (G'fun x) 0
+    rw [show (fun t : ℝ => Gfun (x + t • v)) =
+        fun t : ℝ => coulombMomentν μ q (Function.update (x + W) i ((x + W) i + t)) from by
+      funext t
+      simp only [hGfun]
+      rw [h_update t]]
+    exact hcomp.congr_deriv (by ring)
+  have hlowM : ∀ j : Fin 3, (Function.update ν i (ν i - 1)) j ≤ M := by
+    intro j
+    by_cases hj : j = i
+    · rw [hj, Function.update_self]; have := hνM i; omega
+    · rw [Function.update_of_ne hj]; exact hνM j
+  have hhighM : ∀ j : Fin 3, (Function.update ν i (ν i + 1)) j ≤ M := by
+    intro j
+    by_cases hj : j = i
+    · rw [hj, Function.update_self]; have := hν1M i; omega
+    · rw [Function.update_of_ne hj]; exact hνM j
+  have h_int_FG : Integrable (fun x : ℝ³ => Ffun x * Gfun x) volume := by
+    refine (h_int_moment ν hνM hCμ_le).congr ?_
+    filter_upwards with x
+    simp only [hFfun, hGfun]
+  have h_int_FG' : Integrable (fun x : ℝ³ => Ffun x * G'fun x) volume := by
+    refine h_int_deriv.congr ?_
+    filter_upwards with x
+    simp only [hFfun, hG'fun]
+  have h_int_F'G : Integrable (fun x : ℝ³ => F'fun x * Gfun x) volume := by
+    have hlow := h_int_moment (Function.update ν i (ν i - 1)) hlowM hCμ_le
+    have hhigh := h_int_moment (Function.update ν i (ν i + 1)) hhighM hCμ_le
+    refine ((hlow.const_mul (ν i : ℝ)).sub (hhigh.const_mul (2 * p))).congr ?_
+    filter_upwards with x
+    simp only [hF'fun, hGfun, Pi.sub_apply]
+    ring
+  have hIBP : (∫ x : ℝ³, Ffun x * G'fun x) = -(∫ x : ℝ³, F'fun x * Gfun x) := by
+    have h := integral_bilinear_hasLineDerivAt_right_eq_neg_left_of_integrable
+      (μ := (volume : Measure ℝ³)) (B := ContinuousLinearMap.mul ℝ ℝ)
+      (v := v) (f := Ffun) (f' := F'fun) (g := Gfun) (g' := G'fun)
+      h_int_F'G h_int_FG' h_int_FG (fun x _ => hF_deriv x) (fun x _ => hG_deriv x)
+    simpa using h
+  have h_int_FG'_eq : (∫ x : ℝ³, Ffun x * G'fun x) =
+      deriv (fun x => eriMomentν ν μ p q (Function.update W i x)) (W i) := by
+    rw [h_deriv_eq]
+  have h_int_F'G_val : (∫ x : ℝ³, F'fun x * Gfun x) =
+      (ν i : ℝ) * eriMomentν (Function.update ν i (ν i - 1)) μ p q W
+        - 2 * p * eriMomentν (Function.update ν i (ν i + 1)) μ p q W := by
+    have hlow := h_int_moment (Function.update ν i (ν i - 1)) hlowM hCμ_le
+    have hhigh := h_int_moment (Function.update ν i (ν i + 1)) hhighM hCμ_le
+    rw [show (∫ x : ℝ³, F'fun x * Gfun x) =
+        ∫ x : ℝ³, ((ν i : ℝ) * ((∏ j, x j ^ (Function.update ν i (ν i - 1)) j) *
+            Real.exp (-p * ∑ j, (x j) ^ 2) * coulombMomentν μ q (x + W))
+          - 2 * p * ((∏ j, x j ^ (Function.update ν i (ν i + 1)) j) *
+            Real.exp (-p * ∑ j, (x j) ^ 2) * coulombMomentν μ q (x + W))) from
+      integral_congr_ae (Filter.Eventually.of_forall fun x => by
+        simp only [hF'fun, hGfun]; ring)]
+    rw [integral_sub (hlow.const_mul _) (hhigh.const_mul _), integral_const_mul,
+      integral_const_mul, ← h_rep (Function.update ν i (ν i - 1)) W,
+      ← h_rep (Function.update ν i (ν i + 1)) W]
+  -- ## Step 9: assemble
+  have h_deriv_val : deriv (fun x => eriMomentν ν μ p q (Function.update W i x)) (W i) =
+      -(ν i : ℝ) * eriMomentν (Function.update ν i (ν i - 1)) μ p q W
+        + 2 * p * eriMomentν (Function.update ν i (ν i + 1)) μ p q W := by
+    rw [← h_int_FG'_eq, hIBP, h_int_F'G_val]
+    ring
+  rw [h_deriv_val]
+  field_simp [hp.ne']
+  ring
+
 
 /-- Transfer recurrence for the `r₂`-moment (electron 2), with sign `-1/(2q)` on the derivative
 (since `∂_{r₂ᵢ} coulomb(r₁,r₂-W) = -∂_{Wᵢ} coulomb(r₁,r₂-W)`). -/
