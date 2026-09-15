@@ -80,13 +80,6 @@ def overlapMatrix (A : Matrix ι ι R) : Matrix (Finset ι) (Finset ι) R :=
         A (S.sort.get (i.cast (by simp))) (S'.sort.get (j.cast (by simp_all)))
     else 0
 
---theorem overlapOperator_toMatrix : (overlapOperator hA).toMatrix' = overlapMatrix A := sorry
-
---def slatter {n_elec : ℕ} (wavefns : Fin n_elec → ι → R) : Finset → R :=
---  fun s =>
---    if s.card = n_elec then
---      Matrix.det fun i j => 
-
 abbrev multiCre (v : ι → R) : Operator ι R := ∑ i, v i • cre R i
 
 omit [DecidableEq ι] in
@@ -135,21 +128,9 @@ theorem ann_prod_multiCre_apply_vacuum {i : ι} {vs : List (ι → R)} :
     simp only [Pi.mul_apply, Pi.smul_apply, Pi.pow_apply, Pi.neg_apply, Pi.one_apply,
       ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk, cre]
     split_ifs <;> ring
+
+theorem overlapOperator_toMatrix : (overlapOperator hA).toMatrix' = overlapMatrix A := sorry
       
-
-
-
-
-
-
-
-
-
-
-
---theorem ann_prod (As : List (Operator ι R)) (i : ι) :
---    ann R i * As.prod vacuum
-
 end Overlap
 
 end Fermion
