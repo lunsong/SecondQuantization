@@ -131,7 +131,10 @@ theorem ann_prod_multiCre_apply_vacuum {i : ι} {vs : List (ι → R)} :
     congr; ext1 j
     rw [Finset.mul_sum, Finset.smul_sum]
     congr; ext1 k
-    sorry
+    funext s
+    simp only [Pi.mul_apply, Pi.smul_apply, Pi.pow_apply, Pi.neg_apply, Pi.one_apply,
+      ContinuousLinearMap.coe_mk', LinearMap.coe_mk, AddHom.coe_mk, cre]
+    split_ifs <;> ring
       
 
 
