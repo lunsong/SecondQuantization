@@ -15,7 +15,7 @@ general-angular-momentum primitive GTOs.
 
 The general-angular-momentum overlap theorems live in `Overlap.lean`. The
 nuclear-attraction and electron-repulsion integrals (which reduce to the Boys function) live in
-`Coulomb.lean`.
+`Nuclear.lean` and `Interaction.lean`.
 -/
 
 namespace GTO

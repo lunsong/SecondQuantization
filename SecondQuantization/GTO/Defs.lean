@@ -36,7 +36,7 @@ appears only through the squared form `∑ i, (r i - R i) ^ 2`.
 * `coreHamiltonian` — the one-electron core Hamiltonian `T + Σₖ (-Zₖ) · ⟨φ | 1/‖r-Cₖ‖ | ψ⟩`.
 
 The closed forms of these integrals for primitive (and contracted) s-type GTOs are derived in the
-sibling files `Overlap.lean`, `Kinetic.lean`, and `Coulomb.lean`.
+sibling files `Overlap.lean`, `Kinetic.lean`, `Nuclear.lean`, and `Interaction.lean`.
 
 -/
 
@@ -79,7 +79,7 @@ noncomputable def overlap (φ ψ : ℝ³ → ℝ) : ℝ :=
 
 /-- The Coulomb kernel `1 / ‖x - y‖`, i.e. the electrostatic potential at `x` of a unit charge
 at `y`, with `‖·‖` the Euclidean norm on `ℝ³`. It is singular on the diagonal `x = y`; this set
-is negligible and is handled almost-everywhere in the integral identities of `Coulomb.lean`. -/
+is negligible and is handled almost-everywhere in the integral identities of `Nuclear.lean`. -/
 noncomputable def coulomb (x y : ℝ³) : ℝ := 1 / √(∑ i, (x i - y i) ^ 2)
 
 /-- The nuclear attraction integral for a nucleus at `C`:
