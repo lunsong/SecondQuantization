@@ -2,6 +2,7 @@ import SecondQuantization.CreAnn.Basic
 import Mathlib.LinearAlgebra.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.Matrix.PosDef
+import Mathlib.Analysis.SpecialFunctions.Exponential
 
 --import Mathlib.Data.FunLike.IsApply
 
@@ -66,7 +67,7 @@ theorem exp_apply_vacuum {X : Operator ι R} (hX : X vacuum = 0) :
       match n with
       | 0 => simp
       | n + 1 =>
-        simp only [pow_succ, ContinuousLinearMap.mul_apply, hX, map_zero, smul_zero,
+        simp only [pow_succ, mul_apply_eq_comp, hX, map_zero, smul_zero,
           Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte]
   · simp only [tsum_ite_eq]
   use NormedSpace.exp X 
@@ -115,8 +116,22 @@ theorem ann_prod_multiCre_apply_vacuum {i : ι} {vs : List (ι → R)} :
               congr 1
               exact eq_iff_iff.mpr <| Iff.intro Eq.symm Eq.symm
           simp [ih]
-        rw [smul_add, smul_apply]
-      rw [Finset.sum_add_distrib]
+        rw [smul_add, smul_neg, Finset.smul_sum]
+        arg 2
+        equals (if i = j then v j • ((List.map multiCre vs).prod vacuum) else 0) =>
+          split <;> simp
+      rw [Finset.sum_add_distrib, Finset.sum_neg_distrib, Finset.sum_comm]
+      simp
+      rw [add_comm]
+    congr
+    conv_rhs =>
+      arg 2; intro n
+      simp [pow_succ]
+    rw [Finset.sum_neg_distrib]
+    congr; ext1 j
+    rw [Finset.mul_sum, Finset.smul_sum]
+    congr; ext1 k
+    sorry
       
 
 
