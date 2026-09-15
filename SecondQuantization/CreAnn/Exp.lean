@@ -59,26 +59,20 @@ theorem exp_adj {α : Type} [Fintype α] (A : Operator α R)
   have h1 := NormedSpace.exp_add_of_commute h_commute
   have h_exp_A_left : NormedSpace.exp A_left =
       ContinuousLinearMap.mul R (Operator α R) (NormedSpace.exp A) := by
-    apply Eq.symm
-    apply ContinuousLinearMap.exp_eq_of_pow_eq
-    intro n
+    refine (ContinuousLinearMap.exp_eq_of_pow_eq (fun n => ?_)).symm
     ext1 X
     induction n with
-    | zero =>
-      rfl
+    | zero => rfl
     | succ n ih =>
       simp only [ContinuousLinearMap.mul_apply'] at ih ⊢
       rw [add_comm, pow_add, pow_one, mul_assoc, ih, pow_add, pow_one]
       simp [A_left]
   have h_exp_A_right : NormedSpace.exp A_right =
       (ContinuousLinearMap.mul R (Operator α R)).flip (NormedSpace.exp (-A)) := by
-    apply Eq.symm
-    apply ContinuousLinearMap.exp_eq_of_pow_eq
-    intro n
+    refine (ContinuousLinearMap.exp_eq_of_pow_eq (fun n => ?_)).symm
     ext1 X
     induction n with
-    | zero =>
-      rfl
+    | zero => rfl
     | succ n ih =>
       simp only [ContinuousLinearMap.flip_apply, ContinuousLinearMap.mul_apply'] at ih ⊢
       rw [pow_succ, ← mul_assoc, ih, add_comm, pow_add, pow_one]
@@ -126,4 +120,3 @@ theorem exp_adj {α : Type} [Fintype α] (A : Operator α R)
   · rw [← h1]; exact h_exp_ad.symm
 
 end Fermion
-
