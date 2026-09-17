@@ -6,3 +6,5 @@ import SecondQuantization.GTO.Overlap
 import SecondQuantization.GTO.Kinetic
 import SecondQuantization.GTO.Nuclear
 import SecondQuantization.GTO.Interaction
+import SecondQuantization.Molecular.Hamiltonian
+import SecondQuantization.Molecular.TwoElectron

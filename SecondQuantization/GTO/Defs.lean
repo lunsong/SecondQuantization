@@ -119,6 +119,14 @@ theorem overlap_comm (φ ψ : ℝ³ → ℝ) : overlap φ ψ = overlap ψ φ := 
   unfold overlap
   simp_rw [mul_comm]
 
+/-- The kinetic-energy integral is symmetric in its two arguments. -/
+theorem kinetic_comm (φ ψ : ℝ³ → ℝ) : kinetic φ ψ = kinetic ψ φ := by
+  unfold kinetic
+  congr 1
+  refine integral_congr_ae ?_
+  filter_upwards with r
+  exact Finset.sum_congr rfl fun i _ => mul_comm _ _
+
 /-- The nuclear attraction integral is symmetric in `φ` and `ψ`. -/
 theorem nuclearAttraction_comm (C : ℝ³) (φ ψ : ℝ³ → ℝ) :
     nuclearAttraction C φ ψ = nuclearAttraction C ψ φ := by
@@ -126,6 +134,16 @@ theorem nuclearAttraction_comm (C : ℝ³) (φ ψ : ℝ³ → ℝ) :
   congr 1
   funext r
   ring
+
+/-- The core Hamiltonian is symmetric in `φ` and `ψ`: both the kinetic and the
+nuclear-attraction parts are. -/
+theorem coreHamiltonian_comm {ι : Type} [Fintype ι]
+    (Z : ι → ℝ) (C : ι → ℝ³) (φ ψ : ℝ³ → ℝ) :
+    coreHamiltonian Z C φ ψ = coreHamiltonian Z C ψ φ := by
+  unfold coreHamiltonian
+  congr 1
+  · exact kinetic_comm φ ψ
+  · exact Finset.sum_congr rfl fun k _ => by rw [nuclearAttraction_comm]
 
 /-- The electron repulsion integral is symmetric in `φ₁` and `φ₂`. -/
 theorem electronRepulsion_swap_12 (φ₁ φ₂ φ₃ φ₄ : ℝ³ → ℝ) :
